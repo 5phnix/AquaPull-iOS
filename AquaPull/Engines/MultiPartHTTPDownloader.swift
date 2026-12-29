@@ -1,7 +1,7 @@
 import Foundation
 
-/// Probes `Accept-Ranges` via HEAD and downloads files using N concurrent HTTP `Range` chunks,
-/// persisting partial chunk files in Application Support so paused/interrupted downloads resume cleanly.
+/// Probes `Accept-Ranges` via HEAD and streams HTTP `Range` chunks byte-by-byte via `URLSession.bytes(for:)`,
+/// reporting smooth live progress every ~250ms and persisting partial chunk files for resume.
 actor MultiPartHTTPDownloader {
     struct ProbeResult {
         let contentLength: Int64
@@ -50,33 +50,56 @@ actor MultiPartHTTPDownloader {
 
                 group.addTask {
                     try Task.checkCancellation()
-                    let existingSize = (try? FileManager.default.attributesOfItem(atPath: partURL.path)[.size] as? Int64) ?? 0
+                    var existingSize = (try? FileManager.default.attributesOfItem(atPath: partURL.path)[.size] as? Int64) ?? 0
                     if existingSize >= expectedLen {
-                        onSegmentProgress(idx, 1.0, expectedLen)
+                        onSegmentProgress(idx, 1.0, 0)
                         return (idx, partURL)
                     }
 
-                    let resumeStart = start + existingSize
+                    if !FileManager.default.fileExists(atPath: partURL.path) {
+                        FileManager.default.createFile(atPath: partURL.path, contents: nil)
+                    }
+
+                    let outHandle = try FileHandle(forWritingTo: partURL)
+                    defer { try? outHandle.close() }
+                    try outHandle.seekToEnd()
+
                     var req = URLRequest(url: url)
-                    req.setValue("bytes=\(resumeStart)-\(end)", forHTTPHeaderField: "Range")
-                    let (tempFile, response) = try await URLSession.shared.download(for: req)
+                    req.setValue("bytes=\(start + existingSize)-\(end)", forHTTPHeaderField: "Range")
+                    let (bytes, response) = try await URLSession.shared.bytes(for: req)
                     guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                         throw URLError(.badServerResponse)
                     }
 
-                    if existingSize > 0, FileManager.default.fileExists(atPath: partURL.path) {
-                        let outHandle = try FileHandle(forWritingTo: partURL)
-                        try outHandle.seekToEnd()
-                        let delta = try Data(contentsOf: tempFile)
-                        try outHandle.write(contentsOf: delta)
-                        try outHandle.close()
-                        try? FileManager.default.removeItem(at: tempFile)
-                    } else {
-                        try? FileManager.default.removeItem(at: partURL)
-                        try FileManager.default.moveItem(at: tempFile, to: partURL)
+                    var buffer = Data()
+                    buffer.reserveCapacity(65_536)
+                    var lastReport = Date()
+                    var unreportedBytes: Int64 = 0
+
+                    for try await byte in bytes {
+                        try Task.checkCancellation()
+                        buffer.append(byte)
+                        if buffer.count >= 65_536 {
+                            try outHandle.write(contentsOf: buffer)
+                            existingSize += Int64(buffer.count)
+                            unreportedBytes += Int64(buffer.count)
+                            buffer.removeAll(keepingCapacity: true)
+
+                            if Date().timeIntervalSince(lastReport) >= 0.25 {
+                                let frac = min(1.0, Double(existingSize) / Double(expectedLen))
+                                onSegmentProgress(idx, frac, unreportedBytes)
+                                unreportedBytes = 0
+                                lastReport = Date()
+                            }
+                        }
                     }
 
-                    onSegmentProgress(idx, 1.0, expectedLen)
+                    if !buffer.isEmpty {
+                        try outHandle.write(contentsOf: buffer)
+                        existingSize += Int64(buffer.count)
+                        unreportedBytes += Int64(buffer.count)
+                    }
+                    onSegmentProgress(idx, 1.0, unreportedBytes)
                     return (idx, partURL)
                 }
             }
@@ -88,7 +111,6 @@ actor MultiPartHTTPDownloader {
             return collected.sorted { $0.0 < $1.0 }.map(\.1)
         }
 
-        // Merge chunks sequentially into final destination
         try? FileManager.default.removeItem(at: destination)
         FileManager.default.createFile(atPath: destination.path, contents: nil)
         let handle = try FileHandle(forWritingTo: destination)

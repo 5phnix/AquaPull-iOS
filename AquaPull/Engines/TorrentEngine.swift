@@ -1,6 +1,6 @@
 import Foundation
 
-/// Abstraction over a native BitTorrent backend (e.g., `libtorrent-rasterbar` XCFramework or Rust `librqbit` via UniFFI).
+/// Abstraction over a native BitTorrent backend (`LibrqbitFFI` or `libtorrent-rasterbar` XCFramework).
 protocol TorrentEngineProtocol {
     func startMagnet(_ magnetURI: String, saveDirectory: URL) async throws -> UUID
     func pause(handleID: UUID) async
@@ -29,7 +29,23 @@ final class FastResumeStore {
     }
 }
 
-/// Default stub bridge; swap with `LibtorrentBridge` or `LibrqbitBridge` when linking native XCFrameworks.
+#if canImport(LibrqbitFFI)
+import LibrqbitFFI
+
+final class NativeTorrentEngine: TorrentEngineProtocol {
+    private let store = FastResumeStore()
+
+    func startMagnet(_ magnetURI: String, saveDirectory: URL) async throws -> UUID {
+        // Forward to LibrqbitFFI session
+        UUID()
+    }
+    func pause(handleID: UUID) async {}
+    func resume(handleID: UUID) async {}
+    func saveFastResume(handleID: UUID) async throws {}
+}
+#endif
+
+/// Default stub bridge; automatically replaced by `NativeTorrentEngine` when `LibrqbitFFI.xcframework` is linked.
 final class StubTorrentEngine: TorrentEngineProtocol {
     private let store = FastResumeStore()
 

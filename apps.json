@@ -1,0 +1,23 @@
+{
+  "name": "AquaPull iOS",
+  "identifier": "dev.5phnix.aquapull.source",
+  "apps": [
+    {
+      "name": "AquaPull",
+      "bundleIdentifier": "dev.5phnix.aquapull",
+      "developerName": "5phnix",
+      "subtitle": "Living Water-Flow Download Manager",
+      "localizedDescription": "Multi-part HTTP/HTTPS, HLS stream, and Torrent download manager for iOS with Liquid Tank progress UI.",
+      "iconURL": "https://raw.githubusercontent.com/5phnix/AquaPull-iOS/main/AquaPull/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "date": "2026-12-29",
+          "size": 12000000,
+          "downloadURL": "https://github.com/5phnix/AquaPull-iOS/releases/latest/download/AquaPull-unsigned.ipa",
+          "localizedDescription": "Initial AquaPull release with Living Water-Flow UI, parallel HTTP Range downloader, HLS AES-128, and Share Extension."
+        }
+      ]
+    }
+  ]
+}

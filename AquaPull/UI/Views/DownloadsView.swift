@@ -3,14 +3,39 @@ import UIKit
 
 struct DownloadsView: View {
     @EnvironmentObject var coordinator: DownloadCoordinator
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selectedItem: DownloadItem?
     @State private var showAddSheet = false
     @State private var urlInput = ""
 
     var body: some View {
         let theme = coordinator.selectedTheme
-        NavigationStack {
-            List {
+        if sizeClass == .regular {
+            NavigationSplitView {
+                downloadListContent(theme: theme)
+            } detail: {
+                if let item = selectedItem ?? coordinator.items.first {
+                    DownloadDetailSheet(item: item, theme: theme)
+                        .environmentObject(coordinator)
+                } else {
+                    Text("Select a stream to inspect")
+                        .foregroundColor(theme.muted)
+                }
+            }
+        } else {
+            NavigationStack {
+                downloadListContent(theme: theme)
+                    .sheet(item: $selectedItem) { item in
+                        DownloadDetailSheet(item: item, theme: theme)
+                            .environmentObject(coordinator)
+                    }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func downloadListContent(theme: AppTheme) -> some View {
+        List {
                 // Hydro Flow Header
                 Section {
                     HStack(spacing: 14) {
@@ -85,10 +110,6 @@ struct DownloadsView: View {
                         .foregroundColor(theme.accentGold)
                 }
             }
-            .sheet(item: $selectedItem) { item in
-                DownloadDetailSheet(item: item, theme: theme)
-                    .environmentObject(coordinator)
-            }
             .sheet(isPresented: $showAddSheet) {
                 AddDownloadSheet(urlInput: $urlInput, theme: theme) {
                     coordinator.enqueue(urlString: urlInput)
@@ -96,7 +117,6 @@ struct DownloadsView: View {
                     showAddSheet = false
                 }
             }
-        }
     }
 
     private var averageProgress: Double {
