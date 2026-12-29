@@ -107,6 +107,7 @@ actor HLSDownloader {
         iv.replaceSubrange(8..<16, with: Data(bytes: &seq, count: 8))
 
         var outBytes = Data(count: data.count + kCCBlockSizeAES128)
+        let outCount = outBytes.count
         var numBytesDecrypted: size_t = 0
         let status = outBytes.withUnsafeMutableBytes { outPtr in
             data.withUnsafeBytes { inPtr in
@@ -119,7 +120,7 @@ actor HLSDownloader {
                             keyPtr.baseAddress, kCCKeySizeAES128,
                             ivPtr.baseAddress,
                             inPtr.baseAddress, data.count,
-                            outPtr.baseAddress, outBytes.count,
+                            outPtr.baseAddress, outCount,
                             &numBytesDecrypted
                         )
                     }
