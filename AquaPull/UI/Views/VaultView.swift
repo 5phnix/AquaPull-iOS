@@ -18,7 +18,7 @@ struct VaultView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(wifiServer.isRunning ? "Server Active on Port \(wifiServer.port)" : "Share Files Over Wi-Fi")
                                 .font(.subheadline.bold())
-                            Text(wifiServer.isRunning ? "Open http://<iPhone-IP>:\(wifiServer.port) in any browser" : "Access Vault from your PC or Mac")
+                            Text(wifiServer.isRunning ? "Open \(wifiServer.serverURL) in any browser" : "Access Vault from your PC or Mac")
                                 .font(.caption)
                                 .foregroundColor(theme.muted)
                         }

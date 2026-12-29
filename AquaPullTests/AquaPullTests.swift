@@ -43,4 +43,29 @@ final class AquaPullTests: XCTestCase {
         XCTAssertEqual(meta?.name, "Ubuntu.iso")
         XCTAssertEqual(meta?.announceURL, "http://tracker.test")
     }
+
+    func testQueueStoreRoundTrip() {
+        let store = QueueStore()
+        let sample = DownloadItem(
+            id: UUID(),
+            name: "test.iso",
+            sourceURL: "https://example.com/test.iso",
+            type: .http,
+            status: .paused,
+            totalBytes: 1000,
+            downloadedBytes: 500,
+            speedBytesPerSec: 0,
+            threadCount: 8,
+            peerSummary: nil,
+            destinationFolder: "Vault",
+            segmentProgress: Array(repeating: 0.5, count: 24),
+            workers: [],
+            logs: ["Saved"],
+            backgroundModeLabel: "nsurlsessiond"
+        )
+        store.save([sample])
+        let loaded = store.load()
+        XCTAssertEqual(loaded?.first?.name, "test.iso")
+        XCTAssertEqual(loaded?.first?.downloadedBytes, 500)
+    }
 }
