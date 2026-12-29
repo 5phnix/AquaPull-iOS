@@ -61,3 +61,16 @@ targets:
         SWIFT_VERSION: "5.10"
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: NO
+
+  AquaPullTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AquaPullTests
+    dependencies:
+      - target: AquaPull
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.5phnix.aquapull.tests
+        SWIFT_VERSION: "5.10"
+        GENERATE_INFOPLIST_FILE: YES

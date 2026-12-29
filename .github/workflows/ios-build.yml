@@ -1,4 +1,4 @@
-name: Build Unsigned iOS IPA
+name: Build & Test AquaPull iOS
 
 on:
   push:
@@ -16,6 +16,14 @@ jobs:
 
       - name: Generate Xcode Project
         run: xcodegen generate
+
+      - name: Run Unit Tests
+        run: |
+          xcodebuild test \
+            -project AquaPull.xcodeproj \
+            -scheme AquaPull \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Build Unsigned App
         run: |

@@ -6,6 +6,10 @@ struct BrowserSnifferView: View {
     @State private var address = "https://releases.ubuntu.com"
     @State private var sniffedLinks: [String] = []
     @State private var showSniffedSheet = false
+    @State private var hlsVariants: [HLSDownloader.Variant] = []
+    @State private var showVariantPicker = false
+
+    private let hlsProbe = HLSDownloader()
 
     var body: some View {
         let theme = coordinator.selectedTheme
@@ -65,8 +69,7 @@ struct BrowserSnifferView: View {
                                 .lineLimit(1)
                             Spacer()
                             Button("Pour") {
-                                coordinator.enqueue(urlString: link)
-                                showSniffedSheet = false
+                                handleSniffedSelection(link)
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(theme.crimson)
@@ -80,6 +83,55 @@ struct BrowserSnifferView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showVariantPicker) {
+                NavigationStack {
+                    List(hlsVariants) { variant in
+                        Button {
+                            coordinator.enqueue(urlString: variant.url.absoluteString)
+                            showVariantPicker = false
+                        } label: {
+                            HStack {
+                                Text(variant.resolution).font(.headline)
+                                Spacer()
+                                Text("\(variant.bandwidth / 1000) kbps")
+                                    .font(.caption.monospaced())
+                                    .foregroundColor(theme.muted)
+                            }
+                        }
+                    }
+                    .navigationTitle("Select Stream Quality")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Cancel") { showVariantPicker = false }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func handleSniffedSelection(_ link: String) {
+        if link.lowercased().contains(".m3u8"), let url = URL(string: link) {
+            Task {
+                if let text = try? await hlsProbe.fetchPlaylistText(url: url) {
+                    let variants = await hlsProbe.parseVariants(from: text, baseURL: url)
+                    if !variants.isEmpty {
+                        await MainActor.run {
+                            self.hlsVariants = variants
+                            self.showSniffedSheet = false
+                            self.showVariantPicker = true
+                        }
+                        return
+                    }
+                }
+                await MainActor.run {
+                    coordinator.enqueue(urlString: link)
+                    showSniffedSheet = false
+                }
+            }
+        } else {
+            coordinator.enqueue(urlString: link)
+            showSniffedSheet = false
         }
     }
 }

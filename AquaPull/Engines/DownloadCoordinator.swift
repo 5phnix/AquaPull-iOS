@@ -3,7 +3,16 @@ import Combine
 
 @MainActor
 final class DownloadCoordinator: ObservableObject {
-    @Published var items: [DownloadItem] = []
+    @Published var items: [DownloadItem] = [] {
+        didSet {
+            queueStore.save(items)
+            #if canImport(ActivityKit)
+            if #available(iOS 16.2, *) {
+                LiveActivityManager.shared.sync(items: items)
+            }
+            #endif
+        }
+    }
     @Published var maxThreads: Int = 16
     @Published var backgroundDaemonEnabled: Bool = true
     @Published var nightTideEnabled: Bool = true
@@ -13,10 +22,15 @@ final class DownloadCoordinator: ObservableObject {
     private let httpDownloader = MultiPartHTTPDownloader()
     private let hlsDownloader = HLSDownloader()
     private let torrentEngine: TorrentEngineProtocol = StubTorrentEngine()
+    private let queueStore = QueueStore()
     private let appGroupID = "group.dev.5phnix.aquapull"
 
     init() {
-        loadSampleItems()
+        if let saved = queueStore.load(), !saved.isEmpty {
+            self.items = saved
+        } else {
+            loadSampleItems()
+        }
         wireBackgroundSession()
         drainSharedExtensionQueue()
         NotificationManager.requestAuthorization()
