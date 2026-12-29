@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct DownloadsView: View {
     @EnvironmentObject var coordinator: DownloadCoordinator
@@ -390,10 +391,12 @@ private struct SonarRadarView: View {
 }
 
 private struct AddDownloadSheet: View {
+    @EnvironmentObject var coordinator: DownloadCoordinator
     @Binding var urlInput: String
     let theme: AppTheme
     let onSubmit: () -> Void
     @Environment(\.dismiss) var dismiss
+    @State private var showTorrentPicker = false
 
     var body: some View {
         NavigationStack {
@@ -404,11 +407,28 @@ private struct AddDownloadSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
+                Section("Local Torrent File") {
+                    Button {
+                        showTorrentPicker = true
+                    } label: {
+                        Label("Pick .torrent from Files", systemImage: "doc.badge.plus")
+                    }
+                }
             }
             .navigationTitle("Pour Link")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Start", action: onSubmit) }
+            }
+            .fileImporter(
+                isPresented: $showTorrentPicker,
+                allowedContentTypes: [UTType(filenameExtension: "torrent") ?? .data],
+                allowsMultipleSelection: false
+            ) { result in
+                if case .success(let urls) = result, let first = urls.first {
+                    coordinator.enqueueTorrentFile(url: first)
+                    dismiss()
+                }
             }
         }
     }

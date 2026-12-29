@@ -17,6 +17,7 @@ final class DownloadCoordinator: ObservableObject {
     @Published var backgroundDaemonEnabled: Bool = true
     @Published var nightTideEnabled: Bool = true
     @Published var wifiOnly: Bool = true
+    @Published var speedLimitMBs: Double = 0 // 0 = Unlimited
     @Published var selectedTheme: AppTheme = .abyss
 
     private let httpDownloader = MultiPartHTTPDownloader()
@@ -178,6 +179,34 @@ final class DownloadCoordinator: ObservableObject {
                 }
             }
         }
+    }
+
+    func enqueueTorrentFile(url: URL) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url),
+              let meta = TorrentMetadataParser.parse(data: data) else {
+            enqueue(urlString: url.absoluteString)
+            return
+        }
+        let item = DownloadItem(
+            id: UUID(),
+            name: meta.name,
+            sourceURL: url.absoluteString,
+            type: .torrent,
+            status: .downloading,
+            totalBytes: 1_500_000_000,
+            downloadedBytes: 0,
+            speedBytesPerSec: 8_400_000,
+            threadCount: 0,
+            peerSummary: "Connecting to tracker...",
+            destinationFolder: "On My iPhone/AquaPull",
+            segmentProgress: Array(repeating: 0.05, count: 24),
+            workers: [WorkerTelemetry(label: "Tracker", detail: meta.announceURL ?? "DHT", speedBytesPerSec: 0)],
+            logs: ["Loaded .torrent: \(meta.name)"],
+            backgroundModeLabel: "Live Activity + .fastresume"
+        )
+        items.insert(item, at: 0)
     }
 
     func togglePause(_ id: UUID) {

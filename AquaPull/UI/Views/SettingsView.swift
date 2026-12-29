@@ -17,6 +17,15 @@ struct SettingsView: View {
 
                 Section("Download Engine") {
                     Stepper("Max Streams: \(coordinator.maxThreads)x", value: $coordinator.maxThreads, in: 1...32)
+                    VStack(alignment: .leading) {
+                        HStack {
+                            Text("Speed Limit")
+                            Spacer()
+                            Text(coordinator.speedLimitMBs == 0 ? "Unlimited" : String(format: "%.0f MB/s", coordinator.speedLimitMBs))
+                                .foregroundColor(theme.accentGold)
+                        }
+                        Slider(value: $coordinator.speedLimitMBs, in: 0...50, step: 1)
+                    }
                     Toggle("Background Daemon (nsurlsessiond)", isOn: $coordinator.backgroundDaemonEnabled)
                 }
 

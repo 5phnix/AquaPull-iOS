@@ -6,6 +6,8 @@ struct BrowserSnifferView: View {
     @State private var address = "https://releases.ubuntu.com"
     @State private var desktopMode = false
     @State private var adBlockEnabled = true
+    @State private var isLoading = false
+    @State private var webCommand: WebCommand?
     @State private var sniffedLinks: [String] = []
     @State private var showSniffedSheet = false
     @State private var hlsVariants: [HLSDownloader.Variant] = []
@@ -32,6 +34,14 @@ struct BrowserSnifferView: View {
                                 .background(theme.card)
                                 .cornerRadius(10)
                             Button {
+                                webCommand = .reload
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .padding(8)
+                                    .background(theme.card)
+                                    .cornerRadius(10)
+                            }
+                            Button {
                                 desktopMode.toggle()
                             } label: {
                                 Image(systemName: desktopMode ? "desktopcomputer" : "iphone")
@@ -51,13 +61,20 @@ struct BrowserSnifferView: View {
                         }
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
+                                Button { webCommand = .back } label: { Image(systemName: "chevron.left") }
+                                    .padding(.horizontal, 8).padding(.vertical, 4).background(theme.card).cornerRadius(12)
+                                Button { webCommand = .forward } label: { Image(systemName: "chevron.right") }
+                                    .padding(.horizontal, 8).padding(.vertical, 4).background(theme.card).cornerRadius(12)
                                 ForEach(bookmarks, id: \.0) { label, url in
-                                    Button(label) { address = url }
-                                        .font(.caption)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 4)
-                                        .background(theme.card)
-                                        .cornerRadius(12)
+                                    Button(label) {
+                                        address = url
+                                        webCommand = .load(url)
+                                    }
+                                    .font(.caption)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(theme.card)
+                                    .cornerRadius(12)
                                 }
                             }
                         }
@@ -65,7 +82,13 @@ struct BrowserSnifferView: View {
                     .padding()
                     .background(theme.background)
 
-                    WebSnifferRepresentable(urlString: address, desktopMode: desktopMode, adBlockEnabled: adBlockEnabled) { capturedURL in
+                    if isLoading {
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                            .tint(theme.accentGold)
+                    }
+
+                    WebSnifferRepresentable(urlString: address, desktopMode: desktopMode, adBlockEnabled: adBlockEnabled, command: $webCommand, isLoading: $isLoading) { capturedURL in
                         if !sniffedLinks.contains(capturedURL) {
                             sniffedLinks.insert(capturedURL, at: 0)
                         }
@@ -168,13 +191,19 @@ struct BrowserSnifferView: View {
     }
 }
 
+private enum WebCommand: Equatable {
+    case back, forward, reload, load(String)
+}
+
 private struct WebSnifferRepresentable: UIViewRepresentable {
     let urlString: String
     let desktopMode: Bool
     let adBlockEnabled: Bool
+    @Binding var command: WebCommand?
+    @Binding var isLoading: Bool
     let onCapturedLink: (String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onCapturedLink: onCapturedLink) }
+    func makeCoordinator() -> Coordinator { Coordinator(onCapturedLink: onCapturedLink, isLoading: $isLoading) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -227,11 +256,34 @@ private struct WebSnifferRepresentable: UIViewRepresentable {
         uiView.customUserAgent = desktopMode
             ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
             : nil
+        if let cmd = command {
+            DispatchQueue.main.async {
+                switch cmd {
+                case .back: if uiView.canGoBack { uiView.goBack() }
+                case .forward: if uiView.canGoForward { uiView.goForward() }
+                case .reload: uiView.reload()
+                case .load(let u): if let url = URL(string: u) { uiView.load(URLRequest(url: url)) }
+                }
+                self.command = nil
+            }
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         let onCapturedLink: (String) -> Void
-        init(onCapturedLink: @escaping (String) -> Void) { self.onCapturedLink = onCapturedLink }
+        @Binding var isLoading: Bool
+        init(onCapturedLink: @escaping (String) -> Void, isLoading: Binding<Bool>) {
+            self.onCapturedLink = onCapturedLink
+            self._isLoading = isLoading
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            isLoading = true
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            isLoading = false
+        }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             if let url = message.body as? String {
