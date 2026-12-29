@@ -4,6 +4,7 @@ import ZIPFoundation
 
 struct VaultView: View {
     @EnvironmentObject var coordinator: DownloadCoordinator
+    @StateObject private var wifiServer = WiFiTransferServer()
     @State private var localFiles: [URL] = []
     @State private var playingURL: URL?
     @State private var statusMessage = ""
@@ -12,6 +13,24 @@ struct VaultView: View {
         let theme = coordinator.selectedTheme
         NavigationStack {
             List {
+                Section("Wi-Fi Transfer") {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(wifiServer.isRunning ? "Server Active on Port \(wifiServer.port)" : "Share Files Over Wi-Fi")
+                                .font(.subheadline.bold())
+                            Text(wifiServer.isRunning ? "Open http://<iPhone-IP>:\(wifiServer.port) in any browser" : "Access Vault from your PC or Mac")
+                                .font(.caption)
+                                .foregroundColor(theme.muted)
+                        }
+                        Spacer()
+                        Button(wifiServer.isRunning ? "Stop" : "Start") {
+                            wifiServer.toggle()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(wifiServer.isRunning ? .red : theme.crimson)
+                    }
+                }
+
                 if !statusMessage.isEmpty {
                     Section {
                         Text(statusMessage)
@@ -40,6 +59,10 @@ struct VaultView: View {
                                     .font(.subheadline)
                                     .lineLimit(1)
                                 Spacer()
+                                ShareLink(item: fileURL) {
+                                    Image(systemName: "square.and.arrow.up")
+                                }
+                                .buttonStyle(.borderless)
                                 if fileURL.pathExtension.lowercased() == "zip" {
                                     Button("Extract") {
                                         extractZip(at: fileURL)

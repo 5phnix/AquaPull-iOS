@@ -24,6 +24,8 @@ final class DownloadCoordinator: ObservableObject {
     private let torrentEngine: TorrentEngineProtocol = StubTorrentEngine()
     private let queueStore = QueueStore()
     private let appGroupID = "group.dev.5phnix.aquapull"
+    private var speedWindowBytes: [UUID: Int64] = [:]
+    private var speedWindowStart: [UUID: Date] = [:]
 
     init() {
         if let saved = queueStore.load(), !saved.isEmpty {
@@ -161,6 +163,7 @@ final class DownloadCoordinator: ObservableObject {
                                 self?.items[idx].segmentProgress[segIdx] = segPct
                             }
                             self?.items[idx].downloadedBytes += bytes
+                            self?.recordThroughput(itemID: item.id, index: idx, deltaBytes: bytes)
                         }
                     }
                     await MainActor.run {
@@ -205,6 +208,20 @@ final class DownloadCoordinator: ObservableObject {
     func deleteItem(_ id: UUID) {
         Task { await httpDownloader.cancel(itemID: id) }
         items.removeAll { $0.id == id }
+    }
+
+    private func recordThroughput(itemID: UUID, index: Int, deltaBytes: Int64) {
+        let now = Date()
+        let start = speedWindowStart[itemID] ?? now
+        if speedWindowStart[itemID] == nil { speedWindowStart[itemID] = now }
+        speedWindowBytes[itemID, default: 0] += deltaBytes
+        let elapsed = now.timeIntervalSince(start)
+        if elapsed >= 1.0 {
+            let bps = Double(speedWindowBytes[itemID, default: 0]) / elapsed
+            items[index].speedBytesPerSec = bps
+            speedWindowBytes[itemID] = 0
+            speedWindowStart[itemID] = now
+        }
     }
 
     func pauseAll() {

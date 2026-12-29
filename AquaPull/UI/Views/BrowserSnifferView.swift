@@ -4,36 +4,68 @@ import WebKit
 struct BrowserSnifferView: View {
     @EnvironmentObject var coordinator: DownloadCoordinator
     @State private var address = "https://releases.ubuntu.com"
+    @State private var desktopMode = false
+    @State private var adBlockEnabled = true
     @State private var sniffedLinks: [String] = []
     @State private var showSniffedSheet = false
     @State private var hlsVariants: [HLSDownloader.Variant] = []
     @State private var showVariantPicker = false
 
     private let hlsProbe = HLSDownloader()
+    private let bookmarks = [
+        ("Ubuntu", "https://releases.ubuntu.com"),
+        ("Kernel", "https://kernel.org"),
+        ("Archive", "https://archive.org")
+    ]
 
     var body: some View {
         let theme = coordinator.selectedTheme
         NavigationStack {
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        TextField("Enter URL...", text: $address)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .padding(8)
-                            .background(theme.card)
-                            .cornerRadius(10)
-                        Button("Go") {}
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(theme.crimson)
-                            .foregroundColor(.white)
-                            .cornerRadius(10)
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            TextField("Enter URL...", text: $address)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .padding(8)
+                                .background(theme.card)
+                                .cornerRadius(10)
+                            Button {
+                                desktopMode.toggle()
+                            } label: {
+                                Image(systemName: desktopMode ? "desktopcomputer" : "iphone")
+                                    .padding(8)
+                                    .background(theme.card)
+                                    .cornerRadius(10)
+                            }
+                            Button {
+                                adBlockEnabled.toggle()
+                            } label: {
+                                Image(systemName: adBlockEnabled ? "shield.fill" : "shield")
+                                    .padding(8)
+                                    .background(theme.card)
+                                    .foregroundColor(adBlockEnabled ? theme.accentGold : theme.muted)
+                                    .cornerRadius(10)
+                            }
+                        }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(bookmarks, id: \.0) { label, url in
+                                    Button(label) { address = url }
+                                        .font(.caption)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4)
+                                        .background(theme.card)
+                                        .cornerRadius(12)
+                                }
+                            }
+                        }
                     }
                     .padding()
                     .background(theme.background)
 
-                    WebSnifferRepresentable(urlString: address) { capturedURL in
+                    WebSnifferRepresentable(urlString: address, desktopMode: desktopMode, adBlockEnabled: adBlockEnabled) { capturedURL in
                         if !sniffedLinks.contains(capturedURL) {
                             sniffedLinks.insert(capturedURL, at: 0)
                         }
@@ -138,6 +170,8 @@ struct BrowserSnifferView: View {
 
 private struct WebSnifferRepresentable: UIViewRepresentable {
     let urlString: String
+    let desktopMode: Bool
+    let adBlockEnabled: Bool
     let onCapturedLink: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onCapturedLink: onCapturedLink) }
@@ -167,15 +201,33 @@ private struct WebSnifferRepresentable: UIViewRepresentable {
         config.userContentController.addUserScript(WKUserScript(source: scriptSource, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         config.userContentController.add(context.coordinator, name: "sniffer")
 
+        if adBlockEnabled {
+            let blockRules = """
+            [{"trigger":{"url-filter":".*(doubleclick|googlesyndication|adservice|popads).*"},"action":{"type":"block"}}]
+            """
+            WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "AquaPullAdBlock", encodedContentRuleList: blockRules) { list, _ in
+                if let list {
+                    config.userContentController.add(list)
+                }
+            }
+        }
+
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
+        if desktopMode {
+            webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        }
         if let url = URL(string: urlString) {
             webView.load(URLRequest(url: url))
         }
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        uiView.customUserAgent = desktopMode
+            ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+            : nil
+    }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         let onCapturedLink: (String) -> Void
