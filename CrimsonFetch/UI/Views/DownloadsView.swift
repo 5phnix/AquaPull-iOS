@@ -81,59 +81,90 @@ private struct DownloadRowCard: View {
     let onToggle: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.name)
-                        .font(.subheadline.bold())
-                        .foregroundColor(theme.text)
-                        .lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(item.type.rawValue)
-                            .font(.caption2.monospaced())
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.border, lineWidth: 1))
-                            .foregroundColor(theme.accentGold)
-                        Text(item.type == .http ? "\(item.threadCount) threads" : (item.peerSummary ?? "Swarm"))
-                            .font(.caption)
-                            .foregroundColor(theme.muted)
-                    }
-                }
-                Spacer()
-                if item.status != .completed {
-                    Button(action: onToggle) {
-                        Image(systemName: item.status == .downloading ? "pause.fill" : "play.fill")
-                            .padding(8)
-                            .background(theme.background)
-                            .cornerRadius(8)
-                            .foregroundColor(theme.text)
-                    }
-                }
-            }
-
+        ZStack(alignment: .bottom) {
+            // Rising Water Tank Fill
             GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(theme.background)
-                    Capsule()
-                        .fill(LinearGradient(colors: [theme.crimson, theme.crimsonGlow], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: geo.size.width * item.progress)
+                let fillHeight = geo.size.height * item.progress
+                VStack {
+                    Spacer()
+                    ZStack(alignment: .top) {
+                        LinearGradient(
+                            colors: [theme.crimsonGlow.opacity(0.32), theme.crimson.opacity(0.52)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        if item.status == .downloading {
+                            AnimatedWaterWave(phaseOffset: 0)
+                                .fill(theme.accentGold.opacity(0.42))
+                                .frame(height: 10)
+                                .offset(y: -5)
+                        }
+                    }
+                    .frame(height: fillHeight)
                 }
             }
-            .frame(height: 7)
 
-            HStack {
-                Text("\(Int(item.progress * 100))%")
-                Spacer()
-                Text(item.etaFormatted)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.name)
+                            .font(.subheadline.bold())
+                            .foregroundColor(theme.text)
+                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(item.type.rawValue)
+                                .font(.caption2.monospaced())
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.border, lineWidth: 1))
+                                .foregroundColor(theme.accentGold)
+                            Text(item.type == .http ? "\(item.threadCount) streams" : (item.peerSummary ?? "Swarm"))
+                                .font(.caption)
+                                .foregroundColor(theme.muted)
+                        }
+                    }
+                    Spacer()
+                    if item.status != .completed {
+                        Button(action: onToggle) {
+                            Image(systemName: item.status == .downloading ? "pause.fill" : "play.fill")
+                                .padding(8)
+                                .background(theme.background.opacity(0.65))
+                                .cornerRadius(8)
+                                .foregroundColor(theme.text)
+                        }
+                    }
+                }
+
+                HStack {
+                    Text("\(Int(item.progress * 100))%")
+                    Spacer()
+                    Text(item.etaFormatted)
+                }
+                .font(.caption.monospaced())
+                .foregroundColor(theme.muted)
             }
-            .font(.caption.monospaced())
-            .foregroundColor(theme.muted)
+            .padding()
         }
-        .padding()
         .background(theme.card)
         .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.border, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(item.status == .downloading ? theme.accentGold : theme.border, lineWidth: 1))
+        .clipped()
+    }
+}
+
+private struct AnimatedWaterWave: Shape {
+    var phaseOffset: Double
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: rect.height))
+        for x in stride(from: 0, through: rect.width, by: 4) {
+            let y = sin((x / rect.width) * .pi * 4 + phaseOffset) * 3 + rect.height / 2
+            path.addLine(to: CGPoint(x: x, y: y))
+        }
+        path.addLine(to: CGPoint(x: rect.width, y: rect.height))
+        path.closeSubpath()
+        return path
     }
 }
 
