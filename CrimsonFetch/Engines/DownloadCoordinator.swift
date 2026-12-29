@@ -6,7 +6,7 @@ final class DownloadCoordinator: ObservableObject {
     @Published var items: [DownloadItem] = []
     @Published var maxThreads: Int = 16
     @Published var backgroundDaemonEnabled: Bool = true
-    @Published var selectedTheme: AppTheme = .crimson
+    @Published var selectedTheme: AppTheme = .abyss
 
     private let httpProber = MultiPartHTTPDownloader()
     private let torrentEngine: TorrentEngineProtocol = StubTorrentEngine()
