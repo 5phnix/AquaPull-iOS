@@ -22,7 +22,7 @@ struct LaunchSplashView: View {
                 .scaleEffect(ripple2 ? 2.3 : 0.7)
 
             VStack(spacing: 14) {
-                Image("AppIcon")
+                Image("Logo")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 88, height: 88)
