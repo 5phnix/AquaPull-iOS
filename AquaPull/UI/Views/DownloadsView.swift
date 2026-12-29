@@ -8,6 +8,28 @@ struct DownloadsView: View {
     @State private var selectedItem: DownloadItem?
     @State private var showAddSheet = false
     @State private var urlInput = ""
+    @State private var searchText = ""
+    @State private var filterMode: FilterMode = .all
+
+    private enum FilterMode: String, CaseIterable {
+        case all = "All"
+        case flowing = "Flowing"
+        case torrents = "Torrents"
+        case done = "Done"
+    }
+
+    private var filteredItems: [DownloadItem] {
+        coordinator.items.filter { item in
+            let matchesFilter: Bool = switch filterMode {
+            case .all: true
+            case .flowing: item.status == .downloading
+            case .torrents: item.type == .torrent
+            case .done: item.status == .completed
+            }
+            let matchesSearch = searchText.isEmpty || item.name.localizedCaseInsensitiveContains(searchText)
+            return matchesFilter && matchesSearch
+        }
+    }
 
     var body: some View {
         let theme = coordinator.selectedTheme
@@ -60,9 +82,31 @@ struct DownloadsView: View {
                     .listRowBackground(theme.card)
                 }
 
+                // Filter Pills
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(FilterMode.allCases, id: \.self) { mode in
+                                Button(mode.rawValue) {
+                                    filterMode = mode
+                                }
+                                .font(.caption.bold())
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(filterMode == mode ? theme.crimson : theme.card)
+                                .foregroundColor(filterMode == mode ? .white : theme.muted)
+                                .cornerRadius(14)
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(filterMode == mode ? theme.accentGold : theme.border, lineWidth: 1))
+                            }
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+
                 // Liquid Tank Download Cards with Swipe Actions
                 Section {
-                    if coordinator.items.isEmpty {
+                    if filteredItems.isEmpty {
                         VStack(spacing: 10) {
                             Image(systemName: "drop.circle")
                                 .font(.system(size: 40))
@@ -80,7 +124,7 @@ struct DownloadsView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     } else {
-                        ForEach(coordinator.items) { item in
+                        ForEach(filteredItems) { item in
                         Button {
                             selectedItem = item
                         } label: {
@@ -122,9 +166,18 @@ struct DownloadsView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .contentMargins(.bottom, 24, for: .scrollContent)
+            .searchable(text: $searchText, prompt: "Filter streams...")
             .background(theme.background.ignoresSafeArea())
             .navigationTitle("AquaPull")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(coordinator.selectedTheme == .glacier ? "🌊 Ocean" : "❄️ Ice") {
+                        coordinator.selectedTheme = (coordinator.selectedTheme == .glacier) ? .abyss : .glacier
+                    }
+                    .font(.caption.bold())
+                    .foregroundColor(theme.accentGold)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("+ Pour") { showAddSheet = true }
                         .foregroundColor(theme.accentGold)

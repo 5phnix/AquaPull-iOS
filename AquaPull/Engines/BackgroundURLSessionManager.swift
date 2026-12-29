@@ -13,6 +13,7 @@ final class BackgroundURLSessionManager: NSObject, URLSessionDownloadDelegate {
 
     private var taskToItemMap: [Int: UUID] = [:]
     private var activeBackgroundItemIDs: Set<UUID> = []
+    private var savedResumeData: [UUID: Data] = [:]
 
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
@@ -29,7 +30,12 @@ final class BackgroundURLSessionManager: NSObject, URLSessionDownloadDelegate {
     func enqueue(itemID: UUID, url: URL) {
         guard !activeBackgroundItemIDs.contains(itemID) else { return }
         activeBackgroundItemIDs.insert(itemID)
-        let task = session.downloadTask(with: url)
+        let task: URLSessionDownloadTask
+        if let resumeData = savedResumeData.removeValue(forKey: itemID) {
+            task = session.downloadTask(withResumeData: resumeData)
+        } else {
+            task = session.downloadTask(with: url)
+        }
         taskToItemMap[task.taskIdentifier] = itemID
         task.resume()
     }
@@ -55,6 +61,10 @@ final class BackgroundURLSessionManager: NSObject, URLSessionDownloadDelegate {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, let itemID = taskToItemMap[task.taskIdentifier] else { return }
+        activeBackgroundItemIDs.remove(itemID)
+        if let resumeData = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+            savedResumeData[itemID] = resumeData
+        }
         onFailed?(itemID, error)
     }
 

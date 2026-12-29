@@ -8,89 +8,122 @@ struct VaultView: View {
     @StateObject private var wifiServer = WiFiTransferServer()
     @State private var localFiles: [URL] = []
     @State private var playingURL: URL?
+    @State private var miniPlayer: AVPlayer?
+    @State private var miniPlayerName: String?
     @State private var previewURL: URL?
     @State private var zipEntries: [String] = []
     @State private var showZipPeek = false
     @State private var statusMessage = ""
+    @State private var usedBytes: Int64 = 0
+    @State private var freeBytes: Int64 = 0
 
     var body: some View {
         let theme = coordinator.selectedTheme
         NavigationStack {
-            List {
-                Section("Wi-Fi Transfer") {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(wifiServer.isRunning ? "Server Active on Port \(wifiServer.port)" : "Share Files Over Wi-Fi")
-                                .font(.subheadline.bold())
-                            Text(wifiServer.isRunning ? "Open \(wifiServer.serverURL) in any browser" : "Access Vault from your PC or Mac")
+            VStack(spacing: 0) {
+                List {
+                    Section("Storage") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Vault Used: \(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file))")
+                                    .font(.caption.bold())
+                                Spacer()
+                                Text("Free: \(ByteCountFormatter.string(fromByteCount: freeBytes, countStyle: .file))")
+                                    .font(.caption)
+                                    .foregroundColor(theme.muted)
+                            }
+                            let total = max(1, usedBytes + freeBytes)
+                            ProgressView(value: Double(usedBytes), total: Double(total))
+                                .tint(theme.accentGold)
+                        }
+                    }
+
+                    Section("Wi-Fi Transfer") {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(wifiServer.isRunning ? "Server Active on Port \(wifiServer.port)" : "Share Files Over Wi-Fi")
+                                    .font(.subheadline.bold())
+                                Text(wifiServer.isRunning ? "Open \(wifiServer.serverURL) in any browser" : "Access Vault from your PC or Mac")
+                                    .font(.caption)
+                                    .foregroundColor(theme.muted)
+                            }
+                            Spacer()
+                            Button(wifiServer.isRunning ? "Stop" : "Start") {
+                                wifiServer.toggle()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(wifiServer.isRunning ? .red : theme.crimson)
+                        }
+                    }
+
+                    if !statusMessage.isEmpty {
+                        Section {
+                            Text(statusMessage)
+                                .font(.caption)
+                                .foregroundColor(theme.accentGold)
+                        }
+                    }
+
+                    Section("On My iPhone / AquaPull (Files.app Synced)") {
+                        if localFiles.isEmpty {
+                            Text("No files in Vault yet.")
                                 .font(.caption)
                                 .foregroundColor(theme.muted)
+                        } else {
+                            ForEach(localFiles, id: \.self) { fileURL in
+                                HStack {
+                                    Image(systemName: iconName(for: fileURL))
+                                        .foregroundColor(theme.accentGold)
+                                    Text(fileURL.lastPathComponent)
+                                        .font(.subheadline)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    ShareLink(item: fileURL) {
+                                        Image(systemName: "square.and.arrow.up")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    if fileURL.pathExtension.lowercased() == "zip" {
+                                        Button("Peek") { peekZip(at: fileURL) }
+                                            .buttonStyle(.bordered)
+                                        Button("Extract") { extractZip(at: fileURL) }
+                                            .buttonStyle(.bordered)
+                                    } else if isAudio(fileURL) {
+                                        Button("Play") {
+                                            miniPlayer = AVPlayer(url: fileURL)
+                                            miniPlayerName = fileURL.lastPathComponent
+                                            miniPlayer?.play()
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(theme.crimson)
+                                    } else if isVideo(fileURL) {
+                                        Button("Play") { playingURL = fileURL }
+                                            .buttonStyle(.borderedProminent)
+                                            .tint(theme.crimson)
+                                    } else {
+                                        Button("View") { previewURL = fileURL }
+                                            .buttonStyle(.bordered)
+                                    }
+                                }
+                            }
                         }
+                    }
+                }
+
+                if let miniPlayerName {
+                    HStack {
+                        Image(systemName: "waveform").foregroundColor(theme.accentGold)
+                        Text(miniPlayerName).font(.caption.bold()).lineLimit(1)
                         Spacer()
-                        Button(wifiServer.isRunning ? "Stop" : "Start") {
-                            wifiServer.toggle()
+                        Button("Stop") {
+                            miniPlayer?.pause()
+                            miniPlayer = nil
+                            self.miniPlayerName = nil
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(wifiServer.isRunning ? .red : theme.crimson)
+                        .font(.caption.bold())
+                        .foregroundColor(.red)
                     }
-                }
-
-                if !statusMessage.isEmpty {
-                    Section {
-                        Text(statusMessage)
-                            .font(.caption)
-                            .foregroundColor(theme.accentGold)
-                    }
-                }
-
-                Section("On My iPhone / AquaPull (Files.app Synced)") {
-                    if localFiles.isEmpty {
-                        ForEach(coordinator.items.filter { $0.status == .completed }) { item in
-                            HStack {
-                                Image(systemName: "doc.fill").foregroundColor(theme.accentGold)
-                                VStack(alignment: .leading) {
-                                    Text(item.name).font(.subheadline)
-                                    Text(item.destinationFolder).font(.caption).foregroundColor(theme.muted)
-                                }
-                            }
-                        }
-                    } else {
-                        ForEach(localFiles, id: \.self) { fileURL in
-                            HStack {
-                                Image(systemName: iconName(for: fileURL))
-                                    .foregroundColor(theme.accentGold)
-                                Text(fileURL.lastPathComponent)
-                                    .font(.subheadline)
-                                    .lineLimit(1)
-                                Spacer()
-                                ShareLink(item: fileURL) {
-                                    Image(systemName: "square.and.arrow.up")
-                                }
-                                .buttonStyle(.borderless)
-                                if fileURL.pathExtension.lowercased() == "zip" {
-                                    Button("Peek") {
-                                        peekZip(at: fileURL)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    Button("Extract") {
-                                        extractZip(at: fileURL)
-                                    }
-                                    .buttonStyle(.bordered)
-                                } else if isMedia(fileURL) {
-                                    Button("Play") {
-                                        playingURL = fileURL
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(theme.crimson)
-                                } else {
-                                    Button("View") {
-                                        previewURL = fileURL
-                                    }
-                                    .buttonStyle(.bordered)
-                                }
-                            }
-                        }
-                    }
+                    .padding()
+                    .background(.ultraThinMaterial)
                 }
             }
             .navigationTitle("Vault")
@@ -122,7 +155,15 @@ struct VaultView: View {
 
     private func reloadFiles() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        localFiles = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? []
+        localFiles = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        usedBytes = localFiles.reduce(0) { sum, url in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return sum + Int64(size)
+        }
+        if let attrs = try? FileManager.default.attributesOfFileSystem(forPath: docs.path),
+           let free = attrs[.systemFreeSize] as? Int64 {
+            freeBytes = free
+        }
     }
 
     private func peekZip(at zipURL: URL) {
@@ -146,13 +187,18 @@ struct VaultView: View {
         }
     }
 
-    private func isMedia(_ url: URL) -> Bool {
-        ["mp4", "mov", "m4v", "mp3", "m4a", "flac", "wav"].contains(url.pathExtension.lowercased())
+    private func isAudio(_ url: URL) -> Bool {
+        ["mp3", "m4a", "flac", "wav"].contains(url.pathExtension.lowercased())
+    }
+
+    private func isVideo(_ url: URL) -> Bool {
+        ["mp4", "mov", "m4v", "mkv"].contains(url.pathExtension.lowercased())
     }
 
     private func iconName(for url: URL) -> String {
         if url.pathExtension.lowercased() == "zip" { return "archivebox.fill" }
-        if isMedia(url) { return "play.circle.fill" }
+        if isAudio(url) { return "music.note" }
+        if isVideo(url) { return "play.circle.fill" }
         return "doc.fill"
     }
 }
