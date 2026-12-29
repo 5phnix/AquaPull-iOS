@@ -10,12 +10,12 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: CrimsonFetch
+      - path: AquaPull
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.5phnix.aquapull
         PRODUCT_NAME: AquaPull
-        INFOPLIST_FILE: CrimsonFetch/Info.plist
+        INFOPLIST_FILE: AquaPull/Info.plist
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.10"
