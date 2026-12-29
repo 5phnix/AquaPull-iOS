@@ -1,0 +1,47 @@
+name: Fast iOS IPA (Cached)
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache SwiftPM & DerivedData
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Developer/Xcode/DerivedData
+            .build
+          key: ios-xcode-${{ runner.os }}-${{ hashFiles('**/*.xcodeproj/project.pbxproj', '**/Package.resolved') }}
+          restore-keys: |
+            ios-xcode-${{ runner.os }}-
+
+      - name: Build Unsigned .ipa (Xcode + SPM + Extensions)
+        run: |
+          WS=$(ls -d *.xcworkspace 2>/dev/null | head -n 1 || true)
+          if [ -n "$WS" ]; then
+            SCHEME=$(xcodebuild -workspace "$WS" -list -json | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['workspace']['schemes'][0])")
+            TARGET_FLAG="-workspace $WS"
+          else
+            PROJ=$(ls -d *.xcodeproj 2>/dev/null | head -n 1)
+            SCHEME=$(xcodebuild -project "$PROJ" -list -json | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['project']['schemes'][0])")
+            TARGET_FLAG="-project $PROJ"
+          fi
+          xcodebuild $TARGET_FLAG -scheme "$SCHEME" -configuration Release -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+          APP_PATH=$(find build/DerivedData -name "*.app" -path "*Release-iphoneos*" | head -n 1)
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build && zip -r App-unsigned.ipa Payload
+
+      - name: Upload .ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-ipa
+          path: build/App-unsigned.ipa
