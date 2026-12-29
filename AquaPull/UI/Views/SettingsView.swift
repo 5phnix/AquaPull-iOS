@@ -55,6 +55,28 @@ struct SettingsView: View {
                         Toggle("Wi-Fi Only Transfers", isOn: $coordinator.wifiOnly)
                     }
                 }
+
+                Section("About AquaPull") {
+                    HStack(spacing: 12) {
+                        Image(systemName: "drop.fill")
+                            .font(.title2)
+                            .foregroundColor(theme.accentGold)
+                            .frame(width: 44, height: 44)
+                            .background(theme.card)
+                            .cornerRadius(12)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("AquaPull iOS")
+                                .font(.headline)
+                            Text("Version 0.1.0 • Multi-Part HTTP, HLS & Torrent")
+                                .font(.caption)
+                                .foregroundColor(theme.muted)
+                        }
+                    }
+                    Link("GitHub Repository", destination: URL(string: "https://github.com/5phnix/AquaPull-iOS")!)
+                    Text("Engines: URLSession Background Daemon, Parallel Range Chunks, HLS AES-128, FastResume Store.")
+                        .font(.caption)
+                        .foregroundColor(theme.muted)
+                }
             }
             .navigationTitle("Tide & Settings")
         }
