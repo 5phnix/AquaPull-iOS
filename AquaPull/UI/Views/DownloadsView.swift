@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct DownloadsView: View {
     @EnvironmentObject var coordinator: DownloadCoordinator
@@ -9,9 +10,9 @@ struct DownloadsView: View {
     var body: some View {
         let theme = coordinator.selectedTheme
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    // Blood Orb + Speed Header
+            List {
+                // Hydro Flow Header
+                Section {
                     HStack(spacing: 14) {
                         BloodOrbGaugeView(progress: averageProgress, theme: theme)
                         VStack(alignment: .leading, spacing: 4) {
@@ -23,41 +24,70 @@ struct DownloadsView: View {
                                     .font(.caption)
                                     .foregroundColor(theme.muted)
                             }
-                            Text("\(coordinator.activeCount) active • \(coordinator.backgroundDaemonEnabled ? "Daemon ON" : "Foreground")")
+                            Text("\(coordinator.activeCount) flowing • \(coordinator.backgroundDaemonEnabled ? "Daemon ON" : "Foreground")")
                                 .font(.caption)
                                 .foregroundColor(theme.muted)
                         }
                         Spacer()
                     }
-                    .padding()
-                    .background(theme.card)
-                    .cornerRadius(16)
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.border, lineWidth: 1))
+                    .padding(.vertical, 6)
+                    .listRowBackground(theme.card)
+                }
 
-                    // Download Cards
+                // Liquid Tank Download Cards with Swipe Actions
+                Section {
                     ForEach(coordinator.items) { item in
                         Button {
                             selectedItem = item
                         } label: {
                             DownloadRowCard(item: item, theme: theme) {
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                 coordinator.togglePause(item.id)
                             }
                         }
                         .buttonStyle(.plain)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                coordinator.boostSpeed(item.id)
+                            } label: {
+                                Label("Boost", systemImage: "bolt.fill")
+                            }
+                            .tint(.cyan)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                coordinator.deleteItem(item.id)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                            Button {
+                                coordinator.togglePause(item.id)
+                            } label: {
+                                Label(item.status == .downloading ? "Pause" : "Resume",
+                                      systemImage: item.status == .downloading ? "pause.fill" : "play.fill")
+                            }
+                            .tint(.blue)
+                        }
                     }
                 }
-                .padding()
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .background(theme.background.ignoresSafeArea())
-            .navigationTitle("Downloads")
+            .navigationTitle("AquaPull")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("+ Add") { showAddSheet = true }
+                    Button("+ Pour") { showAddSheet = true }
                         .foregroundColor(theme.accentGold)
                 }
             }
             .sheet(item: $selectedItem) { item in
                 DownloadDetailSheet(item: item, theme: theme)
+                    .environmentObject(coordinator)
             }
             .sheet(isPresented: $showAddSheet) {
                 AddDownloadSheet(urlInput: $urlInput, theme: theme) {
@@ -81,74 +111,78 @@ private struct DownloadRowCard: View {
     let onToggle: () -> Void
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // Rising Water Tank Fill
-            GeometryReader { geo in
-                let fillHeight = geo.size.height * item.progress
-                VStack {
-                    Spacer()
-                    ZStack(alignment: .top) {
-                        LinearGradient(
-                            colors: [theme.crimsonGlow.opacity(0.32), theme.crimson.opacity(0.52)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        if item.status == .downloading {
-                            AnimatedWaterWave(phaseOffset: 0)
-                                .fill(theme.accentGold.opacity(0.42))
-                                .frame(height: 10)
-                                .offset(y: -5)
-                        }
-                    }
-                    .frame(height: fillHeight)
-                }
-            }
+        TimelineView(.animation(paused: item.status != .downloading)) { context in
+            let speedFactor = max(1.0, item.speedBytesPerSec / 10_000_000)
+            let phase = context.date.timeIntervalSinceReferenceDate * 3.0 * speedFactor
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(item.name)
-                            .font(.subheadline.bold())
-                            .foregroundColor(theme.text)
-                            .lineLimit(1)
-                        HStack(spacing: 6) {
-                            Text(item.type.rawValue)
-                                .font(.caption2.monospaced())
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.border, lineWidth: 1))
-                                .foregroundColor(theme.accentGold)
-                            Text(item.type == .http ? "\(item.threadCount) streams" : (item.peerSummary ?? "Swarm"))
-                                .font(.caption)
-                                .foregroundColor(theme.muted)
+            ZStack(alignment: .bottom) {
+                GeometryReader { geo in
+                    let fillHeight = geo.size.height * item.progress
+                    VStack {
+                        Spacer()
+                        ZStack(alignment: .top) {
+                            LinearGradient(
+                                colors: [theme.crimsonGlow.opacity(0.32), theme.crimson.opacity(0.52)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            if item.status == .downloading {
+                                AnimatedWaterWave(phaseOffset: phase)
+                                    .fill(theme.accentGold.opacity(0.42))
+                                    .frame(height: 10)
+                                    .offset(y: -5)
+                            }
                         }
+                        .frame(height: fillHeight)
                     }
-                    Spacer()
-                    if item.status != .completed {
-                        Button(action: onToggle) {
-                            Image(systemName: item.status == .downloading ? "pause.fill" : "play.fill")
-                                .padding(8)
-                                .background(theme.background.opacity(0.65))
-                                .cornerRadius(8)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.name)
+                                .font(.subheadline.bold())
                                 .foregroundColor(theme.text)
+                                .lineLimit(1)
+                            HStack(spacing: 6) {
+                                Text(item.type.rawValue)
+                                    .font(.caption2.monospaced())
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.border, lineWidth: 1))
+                                    .foregroundColor(theme.accentGold)
+                                Text(item.type == .http ? "\(item.threadCount) streams" : (item.peerSummary ?? "Swarm"))
+                                    .font(.caption)
+                                    .foregroundColor(theme.muted)
+                            }
+                        }
+                        Spacer()
+                        if item.status != .completed {
+                            Button(action: onToggle) {
+                                Image(systemName: item.status == .downloading ? "pause.fill" : "play.fill")
+                                    .padding(8)
+                                    .background(theme.background.opacity(0.65))
+                                    .cornerRadius(8)
+                                    .foregroundColor(theme.text)
+                            }
                         }
                     }
-                }
 
-                HStack {
-                    Text("\(Int(item.progress * 100))%")
-                    Spacer()
-                    Text(item.etaFormatted)
+                    HStack {
+                        Text("\(Int(item.progress * 100))%")
+                        Spacer()
+                        Text(item.etaFormatted)
+                    }
+                    .font(.caption.monospaced())
+                    .foregroundColor(theme.muted)
                 }
-                .font(.caption.monospaced())
-                .foregroundColor(theme.muted)
+                .padding()
             }
-            .padding()
+            .background(theme.card)
+            .cornerRadius(16)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(item.status == .downloading ? theme.accentGold : theme.border, lineWidth: 1))
+            .clipped()
         }
-        .background(theme.card)
-        .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(item.status == .downloading ? theme.accentGold : theme.border, lineWidth: 1))
-        .clipped()
     }
 }
 
@@ -159,7 +193,7 @@ private struct AnimatedWaterWave: Shape {
         var path = Path()
         path.move(to: CGPoint(x: 0, y: rect.height))
         for x in stride(from: 0, through: rect.width, by: 4) {
-            let y = sin((x / rect.width) * .pi * 4 + phaseOffset) * 3 + rect.height / 2
+            let y = sin((x / max(1, rect.width)) * .pi * 4 + phaseOffset) * 3 + rect.height / 2
             path.addLine(to: CGPoint(x: x, y: y))
         }
         path.addLine(to: CGPoint(x: rect.width, y: rect.height))
@@ -169,15 +203,36 @@ private struct AnimatedWaterWave: Shape {
 }
 
 private struct DownloadDetailSheet: View {
+    @EnvironmentObject var coordinator: DownloadCoordinator
     let item: DownloadItem
     let theme: AppTheme
     @Environment(\.dismiss) var dismiss
 
+    @State private var vizMode = 0
+    @State private var expectedHash = ""
+    @State private var hashStatus = ""
+    @State private var replacementURL = ""
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
-                    RoseSegmentRingView(segments: item.segmentProgress, progress: item.progress, theme: theme)
+                VStack(spacing: 16) {
+                    Picker("Visualizer", selection: $vizMode) {
+                        Text("Tide Ring").tag(0)
+                        Text("Waterfall").tag(1)
+                        Text("Sonar").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+
+                    if vizMode == 0 {
+                        RoseSegmentRingView(segments: item.segmentProgress, progress: item.progress, theme: theme)
+                    } else if vizMode == 1 {
+                        StreamWaterfallView(segments: item.segmentProgress, theme: theme)
+                    } else {
+                        SonarRadarView(theme: theme)
+                    }
+
+                    // Telemetry
                     VStack(alignment: .leading, spacing: 8) {
                         Text("TELEMETRY")
                             .font(.caption.bold())
@@ -197,6 +252,60 @@ private struct DownloadDetailSheet: View {
                     .background(theme.card)
                     .cornerRadius(14)
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.border, lineWidth: 1))
+
+                    // Expired Link Swapper
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("SWAP EXPIRED LINK")
+                            .font(.caption.bold())
+                            .foregroundColor(theme.accentGold)
+                        HStack {
+                            TextField("Paste fresh mirror URL...", text: $replacementURL)
+                                .textInputAutocapitalization(.never)
+                                .font(.caption)
+                                .padding(8)
+                                .background(theme.background)
+                                .cornerRadius(8)
+                            Button("Swap") {
+                                coordinator.swapSourceURL(id: item.id, newURL: replacementURL)
+                                replacementURL = ""
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(theme.crimson)
+                        }
+                    }
+                    .padding()
+                    .background(theme.card)
+                    .cornerRadius(14)
+
+                    // SHA-256 Verifier
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("SHA-256 CHECKSUM")
+                            .font(.caption.bold())
+                            .foregroundColor(theme.accentGold)
+                        HStack {
+                            TextField("Expected SHA-256 hex...", text: $expectedHash)
+                                .textInputAutocapitalization(.never)
+                                .font(.caption.monospaced())
+                                .padding(8)
+                                .background(theme.background)
+                                .cornerRadius(8)
+                            Button("Verify") {
+                                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                                let fileURL = docs.appendingPathComponent(item.name)
+                                Task {
+                                    let ok = (try? await ChecksumVerifier.verify(fileURL: fileURL, expectedSHA256: expectedHash)) ?? false
+                                    hashStatus = ok ? "✅ Checksum Matched" : "❌ Mismatch / File Missing"
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        if !hashStatus.isEmpty {
+                            Text(hashStatus).font(.caption)
+                        }
+                    }
+                    .padding()
+                    .background(theme.card)
+                    .cornerRadius(14)
                 }
                 .padding()
             }
@@ -204,11 +313,59 @@ private struct DownloadDetailSheet: View {
             .navigationTitle(item.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+}
+
+private struct StreamWaterfallView: View {
+    let segments: [Double]
+    let theme: AppTheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(0..<min(8, segments.count), id: \.self) { i in
+                HStack(spacing: 8) {
+                    Text("S\(i + 1)")
+                        .font(.caption.monospaced())
+                        .foregroundColor(theme.muted)
+                        .frame(width: 26, alignment: .leading)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(theme.background)
+                            Capsule()
+                                .fill(LinearGradient(colors: [theme.crimson, theme.crimsonGlow], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: geo.size.width * segments[i])
+                        }
+                    }
+                    .frame(height: 8)
+                    Text("\(Int(segments[i] * 100))%")
+                        .font(.caption.monospaced())
+                        .frame(width: 36, alignment: .trailing)
                 }
             }
         }
+        .padding()
+        .background(theme.card)
+        .cornerRadius(14)
+    }
+}
+
+private struct SonarRadarView: View {
+    let theme: AppTheme
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(theme.border, lineWidth: 1).frame(width: 180, height: 180)
+            Circle().stroke(theme.border, style: StrokeStyle(lineWidth: 1, dash: [4])).frame(width: 120, height: 120)
+            Circle().stroke(theme.border, style: StrokeStyle(lineWidth: 1, dash: [4])).frame(width: 60, height: 60)
+            Circle().fill(theme.accentGold).frame(width: 10, height: 10)
+            Circle().fill(theme.crimsonGlow).frame(width: 8, height: 8).offset(x: -44, y: -38)
+            Circle().fill(theme.crimsonGlow).frame(width: 8, height: 8).offset(x: 48, y: -30)
+            Circle().fill(theme.crimsonGlow).frame(width: 8, height: 8).offset(x: 34, y: 46)
+        }
+        .frame(height: 200)
     }
 }
 
@@ -221,13 +378,14 @@ private struct AddDownloadSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("URL or Magnet Link") {
-                    TextField("https://... or magnet:?xt=...", text: $urlInput)
+                Section("URL, Magnet, or Batch (e.g. part[01-05].zip)") {
+                    TextField("https://... or magnet:?xt=...", text: $urlInput, axis: .vertical)
+                        .lineLimit(3...6)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
             }
-            .navigationTitle("Add Download")
+            .navigationTitle("Pour Link")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Start", action: onSubmit) }

@@ -5,6 +5,11 @@ options:
     iOS: "17.0"
   xcodeVersion: "16.0"
 
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    from: "0.9.19"
+
 targets:
   AquaPull:
     type: application
@@ -13,11 +18,14 @@ targets:
       - path: AquaPull
     dependencies:
       - target: AquaPullShare
+      - target: AquaPullWidget
+      - package: ZIPFoundation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.5phnix.aquapull
         PRODUCT_NAME: AquaPull
         INFOPLIST_FILE: AquaPull/Info.plist
+        CODE_SIGN_ENTITLEMENTS: AquaPull/AquaPull.entitlements
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.10"
@@ -34,6 +42,22 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.5phnix.aquapull.share
         PRODUCT_NAME: AquaPullShare
         INFOPLIST_FILE: AquaPullShare/Info.plist
+        CODE_SIGN_ENTITLEMENTS: AquaPullShare/AquaPullShare.entitlements
+        SWIFT_VERSION: "5.10"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+
+  AquaPullWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AquaPullWidget
+      - path: AquaPull/Models/LiveActivityAttributes.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.5phnix.aquapull.widget
+        PRODUCT_NAME: AquaPullWidget
+        INFOPLIST_FILE: AquaPullWidget/Info.plist
         SWIFT_VERSION: "5.10"
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: NO

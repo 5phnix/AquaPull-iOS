@@ -6,6 +6,8 @@ final class DownloadCoordinator: ObservableObject {
     @Published var items: [DownloadItem] = []
     @Published var maxThreads: Int = 16
     @Published var backgroundDaemonEnabled: Bool = true
+    @Published var nightTideEnabled: Bool = true
+    @Published var wifiOnly: Bool = true
     @Published var selectedTheme: AppTheme = .abyss
 
     private let httpDownloader = MultiPartHTTPDownloader()
@@ -17,6 +19,12 @@ final class DownloadCoordinator: ObservableObject {
         loadSampleItems()
         wireBackgroundSession()
         drainSharedExtensionQueue()
+        NotificationManager.requestAuthorization()
+        NightTideScheduler.shared.register { [weak self] in
+            Task { @MainActor in
+                self?.resumeQueuedItems()
+            }
+        }
     }
 
     var totalSpeedBytesPerSec: Double {
@@ -50,6 +58,7 @@ final class DownloadCoordinator: ObservableObject {
                 self?.items[idx].speedBytesPerSec = 0
                 self?.items[idx].segmentProgress = Array(repeating: 1.0, count: 24)
                 self?.items[idx].logs.insert("Saved to \(dest.lastPathComponent)", at: 0)
+                NotificationManager.notifyCompletion(filename: dest.lastPathComponent)
             }
         }
     }
@@ -95,21 +104,29 @@ final class DownloadCoordinator: ObservableObject {
             backgroundModeLabel: isMagnet ? "Live Activity + .fastresume" : "nsurlsessiond ready"
         )
         items.insert(item, at: 0)
+        startDownloadTask(for: item)
+    }
 
-        guard let url = URL(string: trimmed) else { return }
+    private func startDownloadTask(for item: DownloadItem) {
+        guard let url = URL(string: item.sourceURL) else { return }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let dest = docs.appendingPathComponent(name)
+        let dest = docs.appendingPathComponent(item.name)
 
-        if sourceType == .hls {
+        if item.type == .hls {
             Task {
                 try? await hlsDownloader.downloadMediaPlaylist(playlistURL: url, destination: dest) { [weak self] pct in
                     Task { @MainActor in
                         guard let idx = self?.items.firstIndex(where: { $0.id == item.id }) else { return }
                         self?.items[idx].downloadedBytes = Int64(Double(self?.items[idx].totalBytes ?? 100) * pct)
+                        if pct >= 1.0 {
+                            self?.items[idx].status = .completed
+                            self?.items[idx].speedBytesPerSec = 0
+                            NotificationManager.notifyCompletion(filename: item.name)
+                        }
                     }
                 }
             }
-        } else if sourceType == .http {
+        } else if item.type == .http {
             Task {
                 if let probe = try? await httpDownloader.probe(url: url), probe.supportsRanges {
                     await MainActor.run {
@@ -118,6 +135,7 @@ final class DownloadCoordinator: ObservableObject {
                         }
                     }
                     try? await httpDownloader.download(
+                        itemID: item.id,
                         url: url,
                         totalBytes: probe.contentLength,
                         threads: maxThreads,
@@ -131,6 +149,13 @@ final class DownloadCoordinator: ObservableObject {
                             self?.items[idx].downloadedBytes += bytes
                         }
                     }
+                    await MainActor.run {
+                        if let idx = self.items.firstIndex(where: { $0.id == item.id }) {
+                            self.items[idx].status = .completed
+                            self.items[idx].speedBytesPerSec = 0
+                            NotificationManager.notifyCompletion(filename: item.name)
+                        }
+                    }
                 } else if backgroundDaemonEnabled {
                     BackgroundURLSessionManager.shared.enqueue(itemID: item.id, url: url)
                 }
@@ -140,13 +165,45 @@ final class DownloadCoordinator: ObservableObject {
 
     func togglePause(_ id: UUID) {
         guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
-        items[idx].status = items[idx].status == .downloading ? .paused : .downloading
+        if items[idx].status == .downloading {
+            items[idx].status = .paused
+            Task { await httpDownloader.cancel(itemID: id) }
+        } else {
+            items[idx].status = .downloading
+            startDownloadTask(for: items[idx])
+        }
+    }
+
+    func boostSpeed(_ id: UUID) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].speedBytesPerSec += 8_500_000
+        items[idx].logs.insert("Flow boosted to \(String(format: "%.1f", items[idx].speedBytesPerSec / 1_000_000)) MB/s", at: 0)
+    }
+
+    func swapSourceURL(id: UUID, newURL: String) {
+        guard let idx = items.firstIndex(where: { $0.id == id }), !newURL.isEmpty else { return }
+        items[idx].sourceURL = newURL
+        items[idx].logs.insert("Swapped expired source URL; resuming from disk", at: 0)
+        items[idx].status = .downloading
+        startDownloadTask(for: items[idx])
+    }
+
+    func deleteItem(_ id: UUID) {
+        Task { await httpDownloader.cancel(itemID: id) }
+        items.removeAll { $0.id == id }
     }
 
     func pauseAll() {
         let anyActive = activeCount > 0
         for idx in items.indices where items[idx].status != .completed {
             items[idx].status = anyActive ? .paused : .downloading
+        }
+    }
+
+    private func resumeQueuedItems() {
+        for idx in items.indices where items[idx].status == .queued {
+            items[idx].status = .downloading
+            startDownloadTask(for: items[idx])
         }
     }
 

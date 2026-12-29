@@ -1,6 +1,7 @@
 import Foundation
+import CommonCrypto
 
-/// Parses `.m3u8` HLS playlists (master or media), downloads segments concurrently, and merges them.
+/// Parses `.m3u8` HLS playlists (master variants & media segments), supports AES-128 key decryption, and merges segments.
 actor HLSDownloader {
     struct Variant: Identifiable {
         let id = UUID()
@@ -34,9 +35,20 @@ actor HLSDownloader {
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws {
         let text = try await fetchPlaylistText(url: playlistURL)
-        let segmentURLs = text
-            .components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+
+        // Check for AES-128 key URI
+        var aesKeyData: Data?
+        if let keyLine = lines.first(where: { $0.hasPrefix("#EXT-X-KEY:METHOD=AES-128") }),
+           let uriStart = keyLine.range(of: "URI=\""),
+           let uriEnd = keyLine[uriStart.upperBound...].firstIndex(of: "\"") {
+            let keyPath = String(keyLine[uriStart.upperBound..<uriEnd])
+            if let keyURL = URL(string: keyPath, relativeTo: playlistURL)?.absoluteURL {
+                aesKeyData = try? await URLSession.shared.data(from: keyURL).0
+            }
+        }
+
+        let segmentURLs = lines
             .filter { !$0.isEmpty && !$0.hasPrefix("#") }
             .compactMap { URL(string: $0, relativeTo: playlistURL)?.absoluteURL }
 
@@ -49,14 +61,15 @@ actor HLSDownloader {
         let total = segmentURLs.count
         var completed = 0
         var orderedFiles = Array<URL?>(repeating: nil, count: total)
+        let keyCopy = aesKeyData
 
         try await withThrowingTaskGroup(of: (Int, URL).self) { group in
             for (idx, segURL) in segmentURLs.enumerated() {
                 group.addTask {
-                    let (tmp, _) = try await URLSession.shared.download(from: segURL)
+                    let (raw, _) = try await URLSession.shared.data(from: segURL)
+                    let finalData = keyCopy.flatMap { Self.decryptAES128(data: raw, key: $0, sequenceIndex: idx) } ?? raw
                     let out = tempDir.appendingPathComponent("seg-\(idx).ts")
-                    try? FileManager.default.removeItem(at: out)
-                    try FileManager.default.moveItem(at: tmp, to: out)
+                    try finalData.write(to: out)
                     return (idx, out)
                 }
             }
@@ -76,6 +89,37 @@ actor HLSDownloader {
             let data = try Data(contentsOf: fileURL)
             try handle.write(contentsOf: data)
         }
+    }
+
+    private static func decryptAES128(data: Data, key: Data, sequenceIndex: Int) -> Data? {
+        guard key.count == kCCKeySizeAES128 else { return nil }
+        var iv = Data(count: kCCBlockSizeAES128)
+        var seq = UInt64(sequenceIndex).bigEndian
+        iv.replaceSubrange(8..<16, with: Data(bytes: &seq, count: 8))
+
+        var outBytes = Data(count: data.count + kCCBlockSizeAES128)
+        var numBytesDecrypted: size_t = 0
+        let status = outBytes.withUnsafeMutableBytes { outPtr in
+            data.withUnsafeBytes { inPtr in
+                key.withUnsafeBytes { keyPtr in
+                    iv.withUnsafeBytes { ivPtr in
+                        CCCrypt(
+                            CCOperation(kCCDecrypt),
+                            CCAlgorithm(kCCAlgorithmAES),
+                            CCOptions(kCCOptionPKCS7Padding),
+                            keyPtr.baseAddress, kCCKeySizeAES128,
+                            ivPtr.baseAddress,
+                            inPtr.baseAddress, data.count,
+                            outPtr.baseAddress, outBytes.count,
+                            &numBytesDecrypted
+                        )
+                    }
+                }
+            }
+        }
+        guard status == kCCSuccess else { return nil }
+        outBytes.count = numBytesDecrypted
+        return outBytes
     }
 
     private func extractInt(key: String, from line: String) -> Int? {
