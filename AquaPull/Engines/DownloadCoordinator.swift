@@ -8,12 +8,15 @@ final class DownloadCoordinator: ObservableObject {
     @Published var backgroundDaemonEnabled: Bool = true
     @Published var selectedTheme: AppTheme = .abyss
 
-    private let httpProber = MultiPartHTTPDownloader()
+    private let httpDownloader = MultiPartHTTPDownloader()
+    private let hlsDownloader = HLSDownloader()
     private let torrentEngine: TorrentEngineProtocol = StubTorrentEngine()
+    private let appGroupID = "group.dev.5phnix.aquapull"
 
     init() {
         loadSampleItems()
         wireBackgroundSession()
+        drainSharedExtensionQueue()
     }
 
     var totalSpeedBytesPerSec: Double {
@@ -22,6 +25,14 @@ final class DownloadCoordinator: ObservableObject {
 
     var activeCount: Int {
         items.filter { $0.status == .downloading }.count
+    }
+
+    func drainSharedExtensionQueue() {
+        let defaults = UserDefaults(suiteName: appGroupID)
+        let pending = defaults?.stringArray(forKey: "pending_shared_urls") ?? []
+        guard !pending.isEmpty else { return }
+        defaults?.removeObject(forKey: "pending_shared_urls")
+        pending.forEach { enqueue(urlString: $0) }
     }
 
     private func wireBackgroundSession() {
@@ -44,9 +55,18 @@ final class DownloadCoordinator: ObservableObject {
     }
 
     func enqueue(urlString: String) {
-        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let expanded = BatchLinkParser.expand(urlString)
+        for single in expanded {
+            enqueueSingle(single)
+        }
+    }
+
+    private func enqueueSingle(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let isMagnet = trimmed.lowercased().hasPrefix("magnet:")
+        let isHLS = trimmed.lowercased().contains(".m3u8")
+        let sourceType: DownloadSourceType = isMagnet ? .torrent : (isHLS ? .hls : .http)
         let name = isMagnet
             ? "Torrent-Swarm-\(Int.random(in: 100...999)).mkv"
             : (URL(string: trimmed)?.lastPathComponent.nilIfEmpty ?? "download.bin")
@@ -55,7 +75,7 @@ final class DownloadCoordinator: ObservableObject {
             id: UUID(),
             name: name,
             sourceURL: trimmed,
-            type: isMagnet ? .torrent : .http,
+            type: sourceType,
             status: .downloading,
             totalBytes: isMagnet ? 2_400_000_000 : 480_000_000,
             downloadedBytes: 0,
@@ -66,8 +86,8 @@ final class DownloadCoordinator: ObservableObject {
             segmentProgress: Array(repeating: 0.05, count: 24),
             workers: [
                 WorkerTelemetry(
-                    label: isMagnet ? "Swarm" : "Threads #1–\(maxThreads)",
-                    detail: isMagnet ? "DHT + PEX active" : "Range splitting",
+                    label: isMagnet ? "Swarm" : (isHLS ? "HLS Segments" : "Streams #1–\(maxThreads)"),
+                    detail: isMagnet ? "DHT + PEX active" : (isHLS ? "Fetching .m3u8" : "Probing Range"),
                     speedBytesPerSec: isMagnet ? 8_400_000 : 21_500_000
                 )
             ],
@@ -76,8 +96,45 @@ final class DownloadCoordinator: ObservableObject {
         )
         items.insert(item, at: 0)
 
-        if !isMagnet, let url = URL(string: trimmed), backgroundDaemonEnabled {
-            BackgroundURLSessionManager.shared.enqueue(itemID: item.id, url: url)
+        guard let url = URL(string: trimmed) else { return }
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dest = docs.appendingPathComponent(name)
+
+        if sourceType == .hls {
+            Task {
+                try? await hlsDownloader.downloadMediaPlaylist(playlistURL: url, destination: dest) { [weak self] pct in
+                    Task { @MainActor in
+                        guard let idx = self?.items.firstIndex(where: { $0.id == item.id }) else { return }
+                        self?.items[idx].downloadedBytes = Int64(Double(self?.items[idx].totalBytes ?? 100) * pct)
+                    }
+                }
+            }
+        } else if sourceType == .http {
+            Task {
+                if let probe = try? await httpDownloader.probe(url: url), probe.supportsRanges {
+                    await MainActor.run {
+                        if let idx = self.items.firstIndex(where: { $0.id == item.id }) {
+                            self.items[idx].totalBytes = probe.contentLength
+                        }
+                    }
+                    try? await httpDownloader.download(
+                        url: url,
+                        totalBytes: probe.contentLength,
+                        threads: maxThreads,
+                        destination: dest
+                    ) { [weak self] segIdx, segPct, bytes in
+                        Task { @MainActor in
+                            guard let idx = self?.items.firstIndex(where: { $0.id == item.id }) else { return }
+                            if segIdx < self?.items[idx].segmentProgress.count ?? 0 {
+                                self?.items[idx].segmentProgress[segIdx] = segPct
+                            }
+                            self?.items[idx].downloadedBytes += bytes
+                        }
+                    }
+                } else if backgroundDaemonEnabled {
+                    BackgroundURLSessionManager.shared.enqueue(itemID: item.id, url: url)
+                }
+            }
         }
     }
 
@@ -109,10 +166,10 @@ final class DownloadCoordinator: ObservableObject {
                 destinationFolder: "Vault/Discs",
                 segmentProgress: [1,1,1,1,0.95,0.88,0.80,0.75,1,1,0.68,0.54,0.42,0.30,1,0.92,0.85,0.60,0.40,0.25,0.90,0.70,0.50,0.15],
                 workers: [
-                    WorkerTelemetry(label: "Threads #1–8", detail: "Range 0–1.4 GB", speedBytesPerSec: 18_200_000),
-                    WorkerTelemetry(label: "Threads #9–16", detail: "Work-Stealing", speedBytesPerSec: 10_200_000)
+                    WorkerTelemetry(label: "Streams #1–8", detail: "Range 0–1.4 GB", speedBytesPerSec: 18_200_000),
+                    WorkerTelemetry(label: "Streams #9–16", detail: "Work-Stealing", speedBytesPerSec: 10_200_000)
                 ],
-                logs: ["Dynamic work-stealing rebalanced Thread #12", "16 Range connections established"],
+                logs: ["Dynamic work-stealing rebalanced Stream #12", "16 Range connections established"],
                 backgroundModeLabel: "nsurlsessiond ready"
             ),
             DownloadItem(
