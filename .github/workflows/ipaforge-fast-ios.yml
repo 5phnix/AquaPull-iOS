@@ -20,6 +20,13 @@ jobs:
           restore-keys: |
             ios-xcode-${{ runner.os }}-
 
+      - name: Generate Xcode Project (XcodeGen)
+        run: |
+          if [ -f project.yml ]; then
+            brew install xcodegen
+            xcodegen generate
+          fi
+
       - name: Build Unsigned .ipa (Xcode + SPM + Extensions)
         run: |
           WS=$(ls -d *.xcworkspace 2>/dev/null | head -n 1 || true)
