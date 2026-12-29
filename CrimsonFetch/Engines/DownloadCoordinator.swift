@@ -1,0 +1,144 @@
+import Foundation
+import Combine
+
+@MainActor
+final class DownloadCoordinator: ObservableObject {
+    @Published var items: [DownloadItem] = []
+    @Published var maxThreads: Int = 16
+    @Published var backgroundDaemonEnabled: Bool = true
+    @Published var selectedTheme: AppTheme = .crimson
+
+    private let httpProber = MultiPartHTTPDownloader()
+    private let torrentEngine: TorrentEngineProtocol = StubTorrentEngine()
+
+    init() {
+        loadSampleItems()
+        wireBackgroundSession()
+    }
+
+    var totalSpeedBytesPerSec: Double {
+        items.filter { $0.status == .downloading }.reduce(0) { $0 + $1.speedBytesPerSec }
+    }
+
+    var activeCount: Int {
+        items.filter { $0.status == .downloading }.count
+    }
+
+    private func wireBackgroundSession() {
+        BackgroundURLSessionManager.shared.onProgress = { [weak self] id, written, expected in
+            Task { @MainActor in
+                guard let idx = self?.items.firstIndex(where: { $0.id == id }) else { return }
+                self?.items[idx].downloadedBytes = written
+                if expected > 0 { self?.items[idx].totalBytes = expected }
+            }
+        }
+        BackgroundURLSessionManager.shared.onFinished = { [weak self] id, dest in
+            Task { @MainActor in
+                guard let idx = self?.items.firstIndex(where: { $0.id == id }) else { return }
+                self?.items[idx].status = .completed
+                self?.items[idx].speedBytesPerSec = 0
+                self?.items[idx].segmentProgress = Array(repeating: 1.0, count: 24)
+                self?.items[idx].logs.insert("Saved to \(dest.lastPathComponent)", at: 0)
+            }
+        }
+    }
+
+    func enqueue(urlString: String) {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let isMagnet = trimmed.lowercased().hasPrefix("magnet:")
+        let name = isMagnet
+            ? "Torrent-Swarm-\(Int.random(in: 100...999)).mkv"
+            : (URL(string: trimmed)?.lastPathComponent.nilIfEmpty ?? "download.bin")
+
+        let item = DownloadItem(
+            id: UUID(),
+            name: name,
+            sourceURL: trimmed,
+            type: isMagnet ? .torrent : .http,
+            status: .downloading,
+            totalBytes: isMagnet ? 2_400_000_000 : 480_000_000,
+            downloadedBytes: 0,
+            speedBytesPerSec: isMagnet ? 8_400_000 : 21_500_000,
+            threadCount: isMagnet ? 0 : maxThreads,
+            peerSummary: isMagnet ? "26/90 peers" : nil,
+            destinationFolder: "On My iPhone/CrimsonFetch",
+            segmentProgress: Array(repeating: 0.05, count: 24),
+            workers: [
+                WorkerTelemetry(
+                    label: isMagnet ? "Swarm" : "Threads #1–\(maxThreads)",
+                    detail: isMagnet ? "DHT + PEX active" : "Range splitting",
+                    speedBytesPerSec: isMagnet ? 8_400_000 : 21_500_000
+                )
+            ],
+            logs: ["Queued \(name)"],
+            backgroundModeLabel: isMagnet ? "Live Activity + .fastresume" : "nsurlsessiond ready"
+        )
+        items.insert(item, at: 0)
+
+        if !isMagnet, let url = URL(string: trimmed), backgroundDaemonEnabled {
+            BackgroundURLSessionManager.shared.enqueue(itemID: item.id, url: url)
+        }
+    }
+
+    func togglePause(_ id: UUID) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].status = items[idx].status == .downloading ? .paused : .downloading
+    }
+
+    func pauseAll() {
+        let anyActive = activeCount > 0
+        for idx in items.indices where items[idx].status != .completed {
+            items[idx].status = anyActive ? .paused : .downloading
+        }
+    }
+
+    private func loadSampleItems() {
+        items = [
+            DownloadItem(
+                id: UUID(),
+                name: "Ubuntu-24.04.1-desktop-arm64.iso",
+                sourceURL: "https://releases.ubuntu.com/24.04/ubuntu-24.04.1-desktop-arm64.iso",
+                type: .http,
+                status: .downloading,
+                totalBytes: 2_840_000_000,
+                downloadedBytes: 1_931_000_000,
+                speedBytesPerSec: 28_400_000,
+                threadCount: 16,
+                peerSummary: nil,
+                destinationFolder: "Vault/Discs",
+                segmentProgress: [1,1,1,1,0.95,0.88,0.80,0.75,1,1,0.68,0.54,0.42,0.30,1,0.92,0.85,0.60,0.40,0.25,0.90,0.70,0.50,0.15],
+                workers: [
+                    WorkerTelemetry(label: "Threads #1–8", detail: "Range 0–1.4 GB", speedBytesPerSec: 18_200_000),
+                    WorkerTelemetry(label: "Threads #9–16", detail: "Work-Stealing", speedBytesPerSec: 10_200_000)
+                ],
+                logs: ["Dynamic work-stealing rebalanced Thread #12", "16 Range connections established"],
+                backgroundModeLabel: "nsurlsessiond ready"
+            ),
+            DownloadItem(
+                id: UUID(),
+                name: "Blender-4.3-Open-Movie-4K.mkv",
+                sourceURL: "magnet:?xt=urn:btih:9f2a4c8e",
+                type: .torrent,
+                status: .downloading,
+                totalBytes: 4_120_000_000,
+                downloadedBytes: 1_648_000_000,
+                speedBytesPerSec: 15_800_000,
+                threadCount: 0,
+                peerSummary: "54/142 peers",
+                destinationFolder: "Vault/Video",
+                segmentProgress: [1,0.85,0.4,0.2,0.95,0.6,0.15,0,1,0.7,0.35,0.1,0.8,0.45,0.25,0.05,0.9,0.5,0.15,0,0.75,0.3,0.1,0],
+                workers: [
+                    WorkerTelemetry(label: "qBittorrent 5.0", detail: "185.22.x.x:51413", speedBytesPerSec: 6_100_000),
+                    WorkerTelemetry(label: "Transmission 4.0", detail: "94.112.x.x:6881", speedBytesPerSec: 5_200_000)
+                ],
+                logs: ["Checkpointed .fastresume to SQLite", "DHT + PEX discovered 142 peers"],
+                backgroundModeLabel: "Live Activity + .fastresume"
+            )
+        ]
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
