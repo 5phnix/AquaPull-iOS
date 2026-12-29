@@ -1,4 +1,4 @@
-name: CrimsonFetch
+name: AquaPull
 options:
   bundleIdPrefix: dev.5phnix
   deploymentTarget:
@@ -6,14 +6,15 @@ options:
   xcodeVersion: "16.0"
 
 targets:
-  CrimsonFetch:
+  AquaPull:
     type: application
     platform: iOS
     sources:
       - path: CrimsonFetch
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.5phnix.crimsonfetch
+        PRODUCT_BUNDLE_IDENTIFIER: dev.5phnix.aquapull
+        PRODUCT_NAME: AquaPull
         INFOPLIST_FILE: CrimsonFetch/Info.plist
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"

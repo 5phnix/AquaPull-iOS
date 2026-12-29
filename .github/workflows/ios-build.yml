@@ -19,8 +19,8 @@ jobs:
 
       - name: Build Unsigned App
         run: |
-          xcodebuild -project CrimsonFetch.xcodeproj \
-            -scheme CrimsonFetch \
+          xcodebuild -project AquaPull.xcodeproj \
+            -scheme AquaPull \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -32,11 +32,11 @@ jobs:
       - name: Package Unsigned IPA
         run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/CrimsonFetch.app Payload/
-          zip -r CrimsonFetch-unsigned.ipa Payload
+          cp -r build/Build/Products/Release-iphoneos/AquaPull.app Payload/
+          zip -r AquaPull-unsigned.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CrimsonFetch-unsigned-ipa
-          path: CrimsonFetch-unsigned.ipa
+          name: AquaPull-unsigned-ipa
+          path: AquaPull-unsigned.ipa

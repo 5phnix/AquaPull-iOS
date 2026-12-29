@@ -11,7 +11,7 @@
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>CrimsonFetch</string>
+  <string>AquaPull</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -29,13 +29,13 @@
   </array>
   <key>BGTaskSchedulerPermittedIdentifiers</key>
   <array>
-    <string>dev.5phnix.crimsonfetch.resume</string>
+    <string>dev.5phnix.aquapull.resume</string>
   </array>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
       <key>CFBundleURLName</key>
-      <string>dev.5phnix.crimsonfetch.magnet</string>
+      <string>dev.5phnix.aquapull.magnet</string>
       <key>CFBundleURLSchemes</key>
       <array>
         <string>magnet</string>

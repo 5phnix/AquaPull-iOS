@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct CrimsonFetchApp: App {
+struct AquaPullApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var coordinator = DownloadCoordinator()
 

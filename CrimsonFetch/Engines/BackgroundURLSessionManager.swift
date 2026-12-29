@@ -4,7 +4,7 @@ import Foundation
 /// Transfers continue via `nsurlsessiond` even if the app is suspended or terminated.
 final class BackgroundURLSessionManager: NSObject, URLSessionDownloadDelegate {
     static let shared = BackgroundURLSessionManager()
-    static let sessionIdentifier = "dev.5phnix.crimsonfetch.bg"
+    static let sessionIdentifier = "dev.5phnix.aquapull.bg"
 
     var onProgress: ((UUID, Int64, Int64) -> Void)?
     var onFinished: ((UUID, URL) -> Void)?

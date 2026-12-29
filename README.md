@@ -1,8 +1,8 @@
-# TideFetch iOS
+# AquaPull iOS
 
 ![iOS 17+](https://img.shields.io/badge/iOS-17.0%2B-0284c7?style=flat-square&logo=apple)
 ![SwiftUI](https://img.shields.io/badge/SwiftUI-5.10-06b6d4?style=flat-square&logo=swift)
-![Build](https://img.shields.io/github/actions/workflow/status/5phnix/CrimsonFetch-iOS/ios-build.yml?style=flat-square&label=IPA%20Build)
+![Build](https://img.shields.io/github/actions/workflow/status/5phnix/AquaPull-iOS/ios-build.yml?style=flat-square&label=IPA%20Build)
 
 A **Living Water-Flow** multi-engine iOS download manager built with **SwiftUI** — designed for sideloading via **AltStore**, **SideStore**, or **TrollStore**.
 
@@ -27,11 +27,11 @@ flowchart TD
 ```
 
 ## Building & Sideloading
-1. **GitHub Actions (No Mac Required):** Every push to `main` triggers `.github/workflows/ios-build.yml` on a macOS runner and outputs `CrimsonFetch-unsigned.ipa` as a downloadable workflow artifact.
+1. **GitHub Actions (No Mac Required):** Every push to `main` triggers `.github/workflows/ios-build.yml` on a macOS runner and outputs `AquaPull-unsigned.ipa` as a downloadable workflow artifact.
 2. **Sideload on iPhone:** Download the `.ipa` artifact from the **Actions** tab and install/sign it using **AltStore**, **SideStore**, or **TrollStore**.
 3. **Local Xcode Build (macOS):**
    ```bash
    brew install xcodegen
    xcodegen generate
-   open CrimsonFetch.xcodeproj
+   open AquaPull.xcodeproj
    ```

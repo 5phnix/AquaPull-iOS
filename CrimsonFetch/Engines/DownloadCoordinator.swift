@@ -62,7 +62,7 @@ final class DownloadCoordinator: ObservableObject {
             speedBytesPerSec: isMagnet ? 8_400_000 : 21_500_000,
             threadCount: isMagnet ? 0 : maxThreads,
             peerSummary: isMagnet ? "26/90 peers" : nil,
-            destinationFolder: "On My iPhone/CrimsonFetch",
+            destinationFolder: "On My iPhone/AquaPull",
             segmentProgress: Array(repeating: 0.05, count: 24),
             workers: [
                 WorkerTelemetry(
