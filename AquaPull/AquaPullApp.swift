@@ -4,6 +4,7 @@ import SwiftUI
 struct AquaPullApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var coordinator = DownloadCoordinator()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -11,6 +12,9 @@ struct AquaPullApp: App {
                 .environmentObject(coordinator)
                 .onOpenURL { url in
                     coordinator.enqueue(urlString: url.absoluteString)
+                }
+                .onChange(of: scenePhase) { _, newPhase in
+                    coordinator.handleScenePhaseChange(newPhase == .background)
                 }
         }
     }

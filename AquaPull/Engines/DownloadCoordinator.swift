@@ -261,6 +261,31 @@ final class DownloadCoordinator: ObservableObject {
         }
     }
 
+    /// Hands off active foreground HTTP downloads to iOS `nsurlsessiond` when the app is backgrounded or closed
+    /// so transfers continue at the OS level even if the app process is suspended or terminated.
+    func handleScenePhaseChange(_ isBackground: Bool) {
+        if isBackground {
+            queueStore.save(items)
+            guard backgroundDaemonEnabled else { return }
+            for idx in items.indices where items[idx].status == .downloading {
+                let item = items[idx]
+                if item.type == .http,
+                   let url = URL(string: item.sourceURL),
+                   !BackgroundURLSessionManager.shared.isTracked(item.id) {
+                    Task { await httpDownloader.cancel(itemID: item.id) }
+                    BackgroundURLSessionManager.shared.enqueue(itemID: item.id, url: url)
+                    items[idx].backgroundModeLabel = "nsurlsessiond active (background)"
+                    items[idx].logs.insert("Handed off to iOS background daemon", at: 0)
+                } else if item.type == .torrent {
+                    Task { try? await torrentEngine.saveFastResume(handleID: item.id) }
+                }
+            }
+            NightTideScheduler.shared.scheduleNext()
+        } else {
+            drainSharedExtensionQueue()
+        }
+    }
+
     private func resumeQueuedItems() {
         for idx in items.indices where items[idx].status == .queued {
             items[idx].status = .downloading

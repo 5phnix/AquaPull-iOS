@@ -12,6 +12,7 @@ final class BackgroundURLSessionManager: NSObject, URLSessionDownloadDelegate {
     var backgroundCompletionHandler: (() -> Void)?
 
     private var taskToItemMap: [Int: UUID] = [:]
+    private var activeBackgroundItemIDs: Set<UUID> = []
 
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
@@ -21,7 +22,13 @@ final class BackgroundURLSessionManager: NSObject, URLSessionDownloadDelegate {
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
 
+    func isTracked(_ itemID: UUID) -> Bool {
+        activeBackgroundItemIDs.contains(itemID)
+    }
+
     func enqueue(itemID: UUID, url: URL) {
+        guard !activeBackgroundItemIDs.contains(itemID) else { return }
+        activeBackgroundItemIDs.insert(itemID)
         let task = session.downloadTask(with: url)
         taskToItemMap[task.taskIdentifier] = itemID
         task.resume()
