@@ -62,7 +62,25 @@ struct DownloadsView: View {
 
                 // Liquid Tank Download Cards with Swipe Actions
                 Section {
-                    ForEach(coordinator.items) { item in
+                    if coordinator.items.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "drop.circle")
+                                .font(.system(size: 40))
+                                .foregroundColor(theme.accentGold)
+                            Text("No Active Streams")
+                                .font(.headline)
+                                .foregroundColor(theme.text)
+                            Text("Tap + Pour or use the Browser tab to download files.")
+                                .font(.caption)
+                                .foregroundColor(theme.muted)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 36)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    } else {
+                        ForEach(coordinator.items) { item in
                         Button {
                             selectedItem = item
                         } label: {
@@ -97,6 +115,7 @@ struct DownloadsView: View {
                                       systemImage: item.status == .downloading ? "pause.fill" : "play.fill")
                             }
                             .tint(.blue)
+                        }
                         }
                     }
                 }

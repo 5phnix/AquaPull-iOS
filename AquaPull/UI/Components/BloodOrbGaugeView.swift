@@ -13,7 +13,7 @@ struct BloodOrbGaugeView: View {
                 VStack {
                     Spacer()
                     Rectangle()
-                        .fill(LinearGradient(colors: [theme.crimsonGlow, Color(red: 0.36, green: 0.04, blue: 0.06)], startPoint: .top, endPoint: .bottom))
+                        .fill(LinearGradient(colors: [theme.accentGold, theme.crimson], startPoint: .top, endPoint: .bottom))
                         .frame(height: h)
                 }
             }

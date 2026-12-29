@@ -20,6 +20,8 @@
   <string>$(CURRENT_PROJECT_VERSION)</string>
   <key>UIFileSharingEnabled</key>
   <true/>
+  <key>UILaunchScreen</key>
+  <dict/>
   <key>LSSupportsOpeningDocumentsInPlace</key>
   <true/>
   <key>NSSupportsLiveActivities</key>

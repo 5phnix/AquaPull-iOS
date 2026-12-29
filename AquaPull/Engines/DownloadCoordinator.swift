@@ -29,10 +29,8 @@ final class DownloadCoordinator: ObservableObject {
     private var speedWindowStart: [UUID: Date] = [:]
 
     init() {
-        if let saved = queueStore.load(), !saved.isEmpty {
+        if let saved = queueStore.load() {
             self.items = saved
-        } else {
-            loadSampleItems()
         }
         wireBackgroundSession()
         drainSharedExtensionQueue()
@@ -291,51 +289,6 @@ final class DownloadCoordinator: ObservableObject {
             items[idx].status = .downloading
             startDownloadTask(for: items[idx])
         }
-    }
-
-    private func loadSampleItems() {
-        items = [
-            DownloadItem(
-                id: UUID(),
-                name: "Ubuntu-24.04.1-desktop-arm64.iso",
-                sourceURL: "https://releases.ubuntu.com/24.04/ubuntu-24.04.1-desktop-arm64.iso",
-                type: .http,
-                status: .downloading,
-                totalBytes: 2_840_000_000,
-                downloadedBytes: 1_931_000_000,
-                speedBytesPerSec: 28_400_000,
-                threadCount: 16,
-                peerSummary: nil,
-                destinationFolder: "Vault/Discs",
-                segmentProgress: [1,1,1,1,0.95,0.88,0.80,0.75,1,1,0.68,0.54,0.42,0.30,1,0.92,0.85,0.60,0.40,0.25,0.90,0.70,0.50,0.15],
-                workers: [
-                    WorkerTelemetry(label: "Streams #1–8", detail: "Range 0–1.4 GB", speedBytesPerSec: 18_200_000),
-                    WorkerTelemetry(label: "Streams #9–16", detail: "Work-Stealing", speedBytesPerSec: 10_200_000)
-                ],
-                logs: ["Dynamic work-stealing rebalanced Stream #12", "16 Range connections established"],
-                backgroundModeLabel: "nsurlsessiond ready"
-            ),
-            DownloadItem(
-                id: UUID(),
-                name: "Blender-4.3-Open-Movie-4K.mkv",
-                sourceURL: "magnet:?xt=urn:btih:9f2a4c8e",
-                type: .torrent,
-                status: .downloading,
-                totalBytes: 4_120_000_000,
-                downloadedBytes: 1_648_000_000,
-                speedBytesPerSec: 15_800_000,
-                threadCount: 0,
-                peerSummary: "54/142 peers",
-                destinationFolder: "Vault/Video",
-                segmentProgress: [1,0.85,0.4,0.2,0.95,0.6,0.15,0,1,0.7,0.35,0.1,0.8,0.45,0.25,0.05,0.9,0.5,0.15,0,0.75,0.3,0.1,0],
-                workers: [
-                    WorkerTelemetry(label: "qBittorrent 5.0", detail: "185.22.x.x:51413", speedBytesPerSec: 6_100_000),
-                    WorkerTelemetry(label: "Transmission 4.0", detail: "94.112.x.x:6881", speedBytesPerSec: 5_200_000)
-                ],
-                logs: ["Checkpointed .fastresume to SQLite", "DHT + PEX discovered 142 peers"],
-                backgroundModeLabel: "Live Activity + .fastresume"
-            )
-        ]
     }
 }
 
