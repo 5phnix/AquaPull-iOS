@@ -142,16 +142,30 @@ private struct DownloadRowCard: View {
                     VStack {
                         Spacer()
                         ZStack(alignment: .top) {
-                            LinearGradient(
-                                colors: [theme.crimsonGlow.opacity(0.32), theme.crimson.opacity(0.52)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            if item.status == .downloading {
-                                AnimatedWaterWave(phaseOffset: phase)
-                                    .fill(theme.accentGold.opacity(0.42))
-                                    .frame(height: 10)
-                                    .offset(y: -5)
+                            if theme == .glacier {
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.78), Color.cyan.opacity(0.32)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                                if item.status == .downloading {
+                                    GlacierCrystalEdge(phaseOffset: phase)
+                                        .fill(Color.white.opacity(0.82))
+                                        .frame(height: 10)
+                                        .offset(y: -5)
+                                }
+                            } else {
+                                LinearGradient(
+                                    colors: [theme.crimsonGlow.opacity(0.32), theme.crimson.opacity(0.52)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                if item.status == .downloading {
+                                    AnimatedWaterWave(phaseOffset: phase)
+                                        .fill(theme.accentGold.opacity(0.42))
+                                        .frame(height: 10)
+                                        .offset(y: -5)
+                                }
                             }
                         }
                         .frame(height: fillHeight)
@@ -216,6 +230,26 @@ private struct AnimatedWaterWave: Shape {
         for x in stride(from: 0, through: rect.width, by: 4) {
             let y = sin((x / max(1, rect.width)) * .pi * 4 + phaseOffset) * 3 + rect.height / 2
             path.addLine(to: CGPoint(x: x, y: y))
+        }
+        path.addLine(to: CGPoint(x: rect.width, y: rect.height))
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct GlacierCrystalEdge: Shape {
+    var phaseOffset: Double
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: rect.height))
+        let step: CGFloat = 14
+        var idx = 0
+        for x in stride(from: 0, through: rect.width + step, by: step) {
+            let peak = (idx % 2 == 0) ? 2.0 : rect.height - 2.0
+            let drift = CGFloat(sin(phaseOffset + Double(idx)) * 1.5)
+            path.addLine(to: CGPoint(x: x, y: peak + drift))
+            idx += 1
         }
         path.addLine(to: CGPoint(x: rect.width, y: rect.height))
         path.closeSubpath()
