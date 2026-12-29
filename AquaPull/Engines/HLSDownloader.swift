@@ -3,6 +3,15 @@ import CommonCrypto
 
 /// Parses `.m3u8` HLS playlists (master variants & media segments), supports AES-128 key decryption, and merges segments.
 actor HLSDownloader {
+    private static let fastSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpMaximumConnectionsPerHost = 32
+        config.multipathServiceType = .handover
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
     struct Variant: Identifiable {
         let id = UUID()
         let bandwidth: Int
@@ -66,7 +75,7 @@ actor HLSDownloader {
         try await withThrowingTaskGroup(of: (Int, URL).self) { group in
             for (idx, segURL) in segmentURLs.enumerated() {
                 group.addTask {
-                    let (raw, _) = try await URLSession.shared.data(from: segURL)
+                    let (raw, _) = try await Self.fastSession.data(from: segURL)
                     let finalData = keyCopy.flatMap { Self.decryptAES128(data: raw, key: $0, sequenceIndex: idx) } ?? raw
                     let out = tempDir.appendingPathComponent("seg-\(idx).ts")
                     try finalData.write(to: out)
