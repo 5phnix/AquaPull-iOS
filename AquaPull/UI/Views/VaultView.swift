@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import QuickLook
 import ZIPFoundation
 
 struct VaultView: View {
@@ -7,6 +8,9 @@ struct VaultView: View {
     @StateObject private var wifiServer = WiFiTransferServer()
     @State private var localFiles: [URL] = []
     @State private var playingURL: URL?
+    @State private var previewURL: URL?
+    @State private var zipEntries: [String] = []
+    @State private var showZipPeek = false
     @State private var statusMessage = ""
 
     var body: some View {
@@ -64,6 +68,10 @@ struct VaultView: View {
                                 }
                                 .buttonStyle(.borderless)
                                 if fileURL.pathExtension.lowercased() == "zip" {
+                                    Button("Peek") {
+                                        peekZip(at: fileURL)
+                                    }
+                                    .buttonStyle(.bordered)
                                     Button("Extract") {
                                         extractZip(at: fileURL)
                                     }
@@ -74,6 +82,11 @@ struct VaultView: View {
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .tint(theme.crimson)
+                                } else {
+                                    Button("View") {
+                                        previewURL = fileURL
+                                    }
+                                    .buttonStyle(.bordered)
                                 }
                             }
                         }
@@ -87,12 +100,38 @@ struct VaultView: View {
                 VideoPlayer(player: AVPlayer(url: url))
                     .ignoresSafeArea()
             }
+            .sheet(item: $previewURL) { url in
+                QuickLookPreview(url: url)
+                    .ignoresSafeArea()
+            }
+            .sheet(isPresented: $showZipPeek) {
+                NavigationStack {
+                    List(zipEntries, id: \.self) { entry in
+                        Text(entry).font(.caption.monospaced())
+                    }
+                    .navigationTitle("Archive Contents")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { showZipPeek = false }
+                        }
+                    }
+                }
+            }
         }
     }
 
     private func reloadFiles() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         localFiles = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? []
+    }
+
+    private func peekZip(at zipURL: URL) {
+        guard let archive = try? Archive(url: zipURL, accessMode: .read) else {
+            statusMessage = "Unable to read archive"
+            return
+        }
+        zipEntries = archive.map { "\($0.path) (\($0.uncompressedSize) B)" }
+        showZipPeek = true
     }
 
     private func extractZip(at zipURL: URL) {
@@ -115,6 +154,29 @@ struct VaultView: View {
         if url.pathExtension.lowercased() == "zip" { return "archivebox.fill" }
         if isMedia(url) { return "play.circle.fill" }
         return "doc.fill"
+    }
+}
+
+private struct QuickLookPreview: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeCoordinator() -> Coordinator { Coordinator(url: url) }
+
+    func makeUIViewController(context: Context) -> QLPreviewController {
+        let controller = QLPreviewController()
+        controller.dataSource = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: QLPreviewController, context: Context) {}
+
+    final class Coordinator: NSObject, QLPreviewControllerDataSource {
+        let url: URL
+        init(url: URL) { self.url = url }
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+            url as NSURL
+        }
     }
 }
 

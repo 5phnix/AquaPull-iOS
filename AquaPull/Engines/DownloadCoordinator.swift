@@ -156,6 +156,7 @@ final class DownloadCoordinator: ObservableObject {
                         url: url,
                         totalBytes: probe.contentLength,
                         threads: maxThreads,
+                        maxBytesPerSec: speedLimitMBs * 1_000_000,
                         destination: dest
                     ) { [weak self] segIdx, segPct, bytes in
                         Task { @MainActor in

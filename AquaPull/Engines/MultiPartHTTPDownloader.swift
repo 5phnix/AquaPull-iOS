@@ -32,10 +32,12 @@ actor MultiPartHTTPDownloader {
         url: URL,
         totalBytes: Int64,
         threads: Int,
+        maxBytesPerSec: Double = 0,
         destination: URL,
         onSegmentProgress: @escaping @Sendable (Int, Double, Int64) -> Void
     ) async throws {
         let count = max(1, min(threads, 24))
+        let perChunkLimit = maxBytesPerSec > 0 ? (maxBytesPerSec / Double(count)) : 0
         let chunkSize = totalBytes / Int64(count)
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let resumeDir = appSupport.appendingPathComponent("Chunks/\(itemID.uuidString)", isDirectory: true)
@@ -74,6 +76,8 @@ actor MultiPartHTTPDownloader {
                     var buffer = Data()
                     buffer.reserveCapacity(65_536)
                     var lastReport = Date()
+                    var windowStart = Date()
+                    var windowBytes: Int64 = 0
                     var unreportedBytes: Int64 = 0
 
                     for try await byte in bytes {
@@ -83,7 +87,21 @@ actor MultiPartHTTPDownloader {
                             try outHandle.write(contentsOf: buffer)
                             existingSize += Int64(buffer.count)
                             unreportedBytes += Int64(buffer.count)
+                            windowBytes += Int64(buffer.count)
                             buffer.removeAll(keepingCapacity: true)
+
+                            if perChunkLimit > 0 {
+                                let expectedSec = Double(windowBytes) / perChunkLimit
+                                let actualSec = Date().timeIntervalSince(windowStart)
+                                if expectedSec > actualSec {
+                                    let delayNs = UInt64((expectedSec - actualSec) * 1_000_000_000)
+                                    try? await Task.sleep(nanoseconds: min(delayNs, 500_000_000))
+                                }
+                                if Date().timeIntervalSince(windowStart) >= 1.0 {
+                                    windowStart = Date()
+                                    windowBytes = 0
+                                }
+                            }
 
                             if Date().timeIntervalSince(lastReport) >= 0.25 {
                                 let frac = min(1.0, Double(existingSize) / Double(expectedLen))
